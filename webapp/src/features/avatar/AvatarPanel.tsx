@@ -16,7 +16,7 @@ import {
 } from './queries'
 import { AvatarUploadError } from './upload'
 
-const acceptedFileTypes = 'image/jpeg,image/png,image/heic,image/heif'
+const acceptedFileTypes = 'image/jpeg,image/png'
 
 export function AvatarPanel({ user }: { user: UserDto }) {
   const fileInput = useRef<HTMLInputElement>(null)
@@ -115,7 +115,7 @@ export function AvatarPanel({ user }: { user: UserDto }) {
                 </Button>
               )}
             </div>
-            <FieldDescription>JPEG, PNG, or HEIC, up to 5 MB.</FieldDescription>
+            <FieldDescription>JPEG or PNG, up to 5 MB.</FieldDescription>
           </div>
 
           {/*
@@ -171,7 +171,7 @@ function uploadErrorMessage(error: unknown) {
       return 'The upload took too long. Pick the photo again to start over.'
     }
     if (error.code === 'UPLOAD_REJECTED') {
-      return 'That file is not a supported image. Pick a JPEG, PNG, or HEIC photo.'
+      return 'That file is not a supported image. Pick a JPEG or PNG photo.'
     }
   }
 

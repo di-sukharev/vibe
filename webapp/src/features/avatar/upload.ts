@@ -25,9 +25,9 @@ export class AvatarUploadError extends Error {
 }
 
 /**
- * Browsers disagree about HEIC: Safari may report `image/heif`, and some report nothing at all
- * for a file picked from a phone. Falling back to the extension keeps a legitimate photo
- * uploadable, while anything still unrecognised is refused before a ticket is requested.
+ * Some browsers report no type for a file picked from a phone. Falling back to the extension
+ * keeps a legitimate photo uploadable, while anything still unrecognised is refused before a
+ * ticket is requested.
  */
 export function resolveAvatarContentType(file: File): AvatarContentType | null {
   const declared = avatarContentTypeSchema.safeParse(file.type.toLowerCase())
@@ -36,8 +36,6 @@ export function resolveAvatarContentType(file: File): AvatarContentType | null {
   const extension = file.name.toLowerCase().split('.').pop()
   if (extension === 'jpg' || extension === 'jpeg') return 'image/jpeg'
   if (extension === 'png') return 'image/png'
-  if (extension === 'heic') return 'image/heic'
-  if (extension === 'heif') return 'image/heif'
 
   return null
 }

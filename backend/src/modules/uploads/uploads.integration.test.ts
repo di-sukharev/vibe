@@ -3,6 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import sharp from 'sharp'
+
 import { createApp } from '../../app'
 import { createPrisma } from '../../db'
 import { cleanupUploads } from './index'
@@ -19,10 +21,9 @@ import { pngFixture } from '../../storage/storage-contract'
 const databaseUrl = process.env.TEST_DATABASE_URL
 if (!databaseUrl) throw new Error('TEST_DATABASE_URL is required; run bun run test:backend:integration')
 
-const jpegFixture = Buffer.concat([
-  Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
-  Buffer.alloc(pngFixture.byteLength - 4, 0x20),
-])
+const jpegFixture = await sharp({
+  create: { width: 2, height: 2, channels: 3, background: '#cc3333' },
+}).jpeg().toBuffer()
 
 describe('avatar upload API integration', () => {
   const env = loadEnv({
@@ -112,24 +113,98 @@ describe('avatar upload API integration', () => {
 
   test('carries an avatar from ticket to published, and serves it through a signed URL', async () => {
     const session = await register('avatar@example.com')
+    const transparentPng = await sharp({
+      create: { width: 8, height: 8, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    }).png().toBuffer()
 
-    const ticket = await requestTicket(session.accessToken, pngFixture, 'image/png')
-    expect((await transfer(ticket, pngFixture)).status).toBe(200)
+    const ticket = await requestTicket(session.accessToken, transparentPng, 'image/png')
+    expect((await transfer(ticket, transparentPng)).status).toBe(200)
 
     const finalized = await finalize(session.accessToken, ticket.uploadId)
     const body = await finalized.json()
 
     expect(finalized.status).toBe(200)
-    expect(body.avatar).toMatchObject({ contentType: 'image/png', byteSize: pngFixture.byteLength })
+    expect(body.avatar.contentType).toBe('image/png')
 
     const download = await app.request(body.avatar.downloadUrl)
     expect(download.status).toBe(200)
-    expect(Buffer.from(await download.arrayBuffer())).toEqual(pngFixture)
+    expect(download.headers.get('content-type')).toBe('image/png')
+    const served = Buffer.from(await download.arrayBuffer())
+    expect(body.avatar.byteSize).toBe(served.byteLength)
+    expect(await sharp(served).metadata()).toMatchObject({
+      format: 'png', width: 8, height: 8, hasAlpha: true,
+    })
 
     const current = await app.request('/api/uploads/avatar', {
       headers: authenticated(session.accessToken),
     })
     expect((await current.json()).avatar.downloadUrl).toBeTruthy()
+  })
+
+  test('publishes a re-encoded copy without metadata, upright and at most 512 px', async () => {
+    const session = await register('exif@example.com')
+    // A phone photo: sideways pixels with an EXIF orientation, a camera owner, and a location.
+    const photo = await sharp({
+      create: { width: 1024, height: 512, channels: 3, background: '#3366cc' },
+    })
+      .jpeg()
+      .withExif({
+        IFD0: { Artist: 'Private Person' },
+        IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '55/1 45/1 0/1' },
+      })
+      .withMetadata({ orientation: 6 })
+      .toBuffer()
+    expect(photo.includes('Private Person')).toBe(true)
+
+    const ticket = await requestTicket(session.accessToken, photo, 'image/jpeg')
+    const { objectKey: uploadedKey } = await prisma.userAvatar.findUniqueOrThrow({
+      where: { id: ticket.uploadId },
+    })
+    expect((await transfer(ticket, photo)).status).toBe(200)
+
+    const finalized = await finalize(session.accessToken, ticket.uploadId)
+    const body = await finalized.json()
+    expect(finalized.status).toBe(200)
+    expect(body.avatar.contentType).toBe('image/jpeg')
+
+    const served = Buffer.from(await (await app.request(body.avatar.downloadUrl)).arrayBuffer())
+    const metadata = await sharp(served).metadata()
+    expect(metadata).toMatchObject({ format: 'jpeg', width: 256, height: 512 })
+    expect(metadata.exif).toBeUndefined()
+    expect(metadata.orientation).toBeUndefined()
+    expect(served.includes('Private Person')).toBe(false)
+
+    const ready = await prisma.userAvatar.findFirstOrThrow({ where: { state: 'ready' } })
+    expect(ready.objectKey).not.toBe(uploadedKey)
+    expect(ready.byteSize).toBe(served.byteLength)
+    await waitForDeletion(uploadedKey)
+  })
+
+  test('rejects an image whose pixel count exceeds the decoding limit', async () => {
+    const session = await register('huge@example.com')
+    const huge = await sharp({
+      create: { width: 8000, height: 6000, channels: 3, background: '#ffffff' },
+    }).png().toBuffer()
+
+    const ticket = await requestTicket(session.accessToken, huge, 'image/png')
+    expect((await transfer(ticket, huge)).status).toBe(200)
+
+    const finalized = await finalize(session.accessToken, ticket.uploadId)
+    expect(finalized.status).toBe(409)
+    expect((await finalized.json()).error.code).toBe('UPLOAD_REJECTED')
+  })
+
+  test('rejects a file that only starts with an image signature', async () => {
+    const session = await register('polyglot@example.com')
+    const polyglot = Buffer.concat([pngFixture.subarray(0, 16), Buffer.alloc(200, 0x41)])
+    const ticket = await requestTicket(session.accessToken, polyglot, 'image/png')
+    const { objectKey } = await prisma.userAvatar.findUniqueOrThrow({ where: { id: ticket.uploadId } })
+    expect((await transfer(ticket, polyglot)).status).toBe(200)
+
+    const finalized = await finalize(session.accessToken, ticket.uploadId)
+    expect(finalized.status).toBe(409)
+    expect((await finalized.json()).error.code).toBe('UPLOAD_REJECTED')
+    await waitForDeletion(objectKey)
   })
 
   test('reports no avatar for a user who has not uploaded one', async () => {
@@ -209,7 +284,7 @@ describe('avatar upload API integration', () => {
 
   test('rejects bytes that are not the declared image', async () => {
     const session = await register('mismatch@example.com')
-    const ticket = await requestTicket(session.accessToken, pngFixture, 'image/png')
+    const ticket = await requestTicket(session.accessToken, jpegFixture, 'image/png')
     const { objectKey } = await prisma.userAvatar.findUniqueOrThrow({ where: { id: ticket.uploadId } })
 
     expect((await transfer(ticket, jpegFixture)).status).toBe(200)
@@ -226,7 +301,7 @@ describe('avatar upload API integration', () => {
     const session = await register('truncated@example.com')
     const ticket = await requestTicket(session.accessToken, pngFixture, 'image/png')
     const { objectKey } = await prisma.userAvatar.findUniqueOrThrow({ where: { id: ticket.uploadId } })
-    await storage.putObjectOnce(objectKey, new Uint8Array(pngFixture.subarray(0, 20)), 'image/png')
+    await storage.putObject(objectKey, new Uint8Array(pngFixture.subarray(0, 20)), 'image/png')
 
     const finalized = await finalize(session.accessToken, ticket.uploadId)
 
@@ -246,13 +321,15 @@ describe('avatar upload API integration', () => {
   test('rejects an unsupported content type before any bytes move', async () => {
     const session = await register('unsupported@example.com')
 
-    const response = await app.request('/api/uploads/avatar', {
-      method: 'POST',
-      headers: authenticated(session.accessToken),
-      body: JSON.stringify({ contentType: 'image/svg+xml', byteSize: 1024 }),
-    })
+    for (const contentType of ['image/svg+xml', 'image/heic', 'image/heif']) {
+      const response = await app.request('/api/uploads/avatar', {
+        method: 'POST',
+        headers: authenticated(session.accessToken),
+        body: JSON.stringify({ contentType, byteSize: 1024 }),
+      })
 
-    expect(response.status).toBe(400)
+      expect(response.status).toBe(400)
+    }
   })
 
   test('reports a driver limit below the contract limit as a client error, not a server fault', async () => {
@@ -307,6 +384,27 @@ describe('avatar upload API integration', () => {
     expect((await replaced.json()).avatar.contentType).toBe('image/jpeg')
     expect(await prisma.userAvatar.count({ where: { userId: session.user.id } })).toBe(1)
     await waitForDeletion(firstKey)
+  })
+
+  test('re-encodes and stores an upload once when finalize calls arrive in parallel', async () => {
+    const session = await register('parallel@example.com')
+    const ticket = await requestTicket(session.accessToken, pngFixture, 'image/png')
+    const { objectKey: uploadedKey } = await prisma.userAvatar.findUniqueOrThrow({
+      where: { id: ticket.uploadId },
+    })
+    await transfer(ticket, pngFixture)
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => finalize(session.accessToken, ticket.uploadId)),
+    )
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 404, 404, 404, 404])
+    await waitForDeletion(uploadedKey)
+    const ready = await prisma.userAvatar.findFirstOrThrow({ where: { state: 'ready' } })
+    const stored = await Array.fromAsync(
+      new Bun.Glob('avatars/**/*').scan({ cwd: join(root, 'objects'), onlyFiles: true }),
+    )
+    expect(stored).toEqual([ready.objectKey])
   })
 
   test('never lets one user finalize or read another user’s upload', async () => {

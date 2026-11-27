@@ -38,13 +38,21 @@ export type AvatarRepository = {
   startUpload(input: StartAvatarUploadInput): Promise<AvatarRecord>
   findPending(userId: string, uploadId: string): Promise<AvatarRecord | null>
   findReady(userId: string): Promise<AvatarRecord | null>
+  /** Points the row at the re-encoded object and queues cleanup of the uploaded one. */
   promoteToReady(input: {
     userId: string
     uploadId: string
     readyAt: Date
+    objectKey: string
+    byteSize: number
   }): Promise<AvatarRecord | null>
   removePending(userId: string, uploadId: string): Promise<boolean>
   removeAll(userId: string): Promise<void>
+}
+
+export type AvatarImages = {
+  /** A metadata-free, size-bounded copy, or `null` when the bytes are not an image of that type. */
+  reencode(bytes: Uint8Array, contentType: AvatarContentType): Promise<Uint8Array | null>
 }
 
 export type Clock = {
