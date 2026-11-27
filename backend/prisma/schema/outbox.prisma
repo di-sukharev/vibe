@@ -28,8 +28,8 @@ model TaskOutbox {
   processedAt     DateTime?        @map("processed_at")
   redactedAt      DateTime?        @map("redacted_at")
   createdAt       DateTime         @default(now()) @map("created_at")
-  /// Doubles as the lease clock: Prisma bumps it on the claiming `updateMany`, and a row whose
-  /// lease went stale is requeued with `attempts` untouched.
+  /// Doubles as the lease clock: Prisma bumps it on the claiming `updateMany`, which also counts
+  /// the attempt. A row whose lease went stale is requeued with that attempt spent.
   updatedAt       DateTime         @updatedAt @map("updated_at")
 
   /// No user relation on purpose: a generic outbox must not lose queued work when a user row

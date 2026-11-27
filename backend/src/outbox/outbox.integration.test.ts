@@ -120,22 +120,72 @@ describe('the task outbox against a real database', () => {
     expect((await prisma.taskOutbox.findUniqueOrThrow({ where: { id } })).status).toBe('processing')
   })
 
-  test('a lease that went stale is handed back without spending an attempt', async () => {
-    const handlers = registry(async () => undefined)
-    const { id } = await enqueueTask(prisma, { type: 'test:work', dedupeKey: 'stale', payload: {} }, handlers)
-    await prisma.taskOutbox.update({
-      where: { id },
-      data: { attempts: 2, processingToken: crypto.randomUUID(), status: 'processing' },
-    })
+  /** A runner claims the row and its process dies before it records anything. */
+  async function abandonClaim(id: string) {
+    expect(await claimTask(prisma, { id, now: now() })).not.toBeNull()
     // Backdate past the lease. `updatedAt` is the lease clock, so it has to be written raw.
     await prisma.$executeRaw`UPDATE task_outbox SET updated_at = now() - interval '10 minutes' WHERE id = ${id}::uuid`
+  }
+
+  test('a lease that went stale is handed back, and the run that held it counts as an attempt', async () => {
+    const handlers = registry(async () => undefined)
+    const { id } = await enqueueTask(prisma, { type: 'test:work', dedupeKey: 'stale', payload: {} }, handlers)
+    await abandonClaim(id)
 
     const metrics = await drainTaskOutbox(runtime, { handlers, now: now() })
 
-    expect(metrics.recoveredStale).toBe(1)
+    expect(metrics).toMatchObject({ done: 1, recoveredStale: 1 })
     expect(await prisma.taskOutbox.findUniqueOrThrow({ where: { id } })).toMatchObject({
-      attempts: 3,
+      attempts: 2,
       status: 'done',
+    })
+  })
+
+  test('a task whose runs keep dying fails after its attempt budget instead of running forever', async () => {
+    const runs: number[] = []
+    const handlers: TaskHandlerRegistry = {
+      'test:work': {
+        maxAttempts: 1,
+        run: async ({ attempt }) => {
+          runs.push(attempt)
+        },
+      },
+    }
+    const error = spyOn(console, 'error').mockImplementation(() => {})
+
+    try {
+      const { id } = await enqueueTask(prisma, { type: 'test:work', dedupeKey: 'dying', payload: {} }, handlers)
+      await abandonClaim(id)
+
+      const metrics = await drainTaskOutbox(runtime, { handlers, now: now() })
+
+      expect(metrics).toMatchObject({ claimed: 1, done: 0, recoveredStale: 1, terminalFailed: 1 })
+      expect(runs).toEqual([])
+      expect(await prisma.taskOutbox.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        attempts: 1,
+        lastError: 'Task stopped before it recorded a result',
+        payload: {},
+        status: 'failed',
+      })
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  test('a stale lease of a type this deployment cannot run is left to the deployment that can', async () => {
+    const { id } = await enqueueTask(
+      prisma,
+      { type: 'shipped:later', dedupeKey: 'foreign-lease', payload: {} },
+      { 'shipped:later': { run: async () => undefined } },
+    )
+    await abandonClaim(id)
+
+    const metrics = await drainTaskOutbox(runtime, { handlers: registry(async () => undefined), now: now() })
+
+    expect(metrics.recoveredStale).toBe(0)
+    expect(await prisma.taskOutbox.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      attempts: 1,
+      status: 'processing',
     })
   })
 
