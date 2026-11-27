@@ -79,7 +79,7 @@ export function createPrismaAvatarsRepository(db: DbClient, clock = () => new Da
       return row ? toAvatarRecord(row) : null
     },
 
-    async promoteToReady({ userId, uploadId, readyAt }) {
+    async promoteToReady({ userId, uploadId, readyAt, objectKey, byteSize }) {
       return db.$transaction(async (tx) => {
         await acquireUserAvatarMutationLock(tx, userId)
 
@@ -103,9 +103,11 @@ export function createPrismaAvatarsRepository(db: DbClient, clock = () => new Da
           await tx.userAvatar.delete({ where: { id: previous.id } })
         }
 
+        // The deletion tasks also sweep a late write through the still-valid upload URL.
+        await queueDeletion(tx, pending)
         const avatar = await tx.userAvatar.update({
           where: { id: uploadId },
-          data: { state: 'ready', readyAt },
+          data: { state: 'ready', readyAt, objectKey, byteSize },
         })
 
         return toAvatarRecord(avatar)

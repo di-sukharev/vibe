@@ -49,7 +49,7 @@ Use the environment schema instead of copying its validation rules into document
 
 Set `RATE_LIMIT_STORE=database` when more than one API process serves requests. Run scheduled jobs to remove expired sessions, reset tokens, and rate-limit rows.
 
-Configure `TRUST_PROXY` only for a trusted ingress and its actual client-IP header. An incorrect header can merge all clients into one rate-limit bucket.
+Configure `TRUST_PROXY` only for a trusted ingress and its actual client-IP header. An incorrect header can merge all clients into one rate-limit bucket. `TRUSTED_PROXY_CLIENT_IP_POSITION` has no default. Choose the position that your ingress writes. With the wrong position, the backend reads an address that the client wrote, so the client can bypass IP rate limits.
 
 Email and file procedures are in [Email](../docs/EMAIL.md) and [Storage](../docs/STORAGE.md).
 

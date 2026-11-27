@@ -56,7 +56,7 @@ const stringWithDefault = (defaultValue: string) =>
     return trimmed === '' ? undefined : trimmed
   }, z.string().min(1).default(defaultValue))
 
-const envSchema = z.object({
+const envFieldsSchema = z.object({
   NODE_ENV: z.string().optional(),
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.string().min(1),
@@ -164,18 +164,23 @@ const envSchema = z.object({
   PUSH_OUTBOX_PROCESS_MAX_RUNTIME_MS: optionalPositiveIntegerSchema,
   PUSH_OUTBOX_PROCESSING_STALE_MS: optionalPositiveIntegerSchema,
   PUSH_RECEIPT_CHECK_LIMIT: optionalPositiveIntegerSchema,
-}).superRefine((env, ctx) => {
-  validateJwtSecret(env, ctx)
-  validateProductionRuntime(env, ctx)
-  validateCorsOrigins(env, ctx)
-  validateWebappOrigin(env, ctx)
-  validateSessionTtls(env, ctx)
-  validateTrustedProxy(env, ctx)
-  validatePrivateStorageEnv(env, ctx)
-  validateAppleIapEnv(env, ctx)
-  validateGooglePlayIapEnv(env, ctx)
-  validateEmailEnv(env, ctx)
 })
+
+type EnvFields = z.infer<typeof envFieldsSchema>
+
+const envSchema = envFieldsSchema
+  .superRefine((env, ctx) => {
+    validateJwtSecret(env, ctx)
+    validateProductionRuntime(env, ctx)
+    validateCorsOrigins(env, ctx)
+    validateWebappOrigin(env, ctx)
+    validateSessionTtls(env, ctx)
+    validatePrivateStorageEnv(env, ctx)
+    validateAppleIapEnv(env, ctx)
+    validateGooglePlayIapEnv(env, ctx)
+    validateEmailEnv(env, ctx)
+  })
+  .transform(withTrustedProxy)
 
 export type AppEnv = z.infer<typeof envSchema>
 
@@ -204,7 +209,7 @@ export function loadBackgroundEnv(source: Record<string, string | undefined>) {
   })
 }
 
-function validateWebappOrigin(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx) {
+function validateWebappOrigin(env: EnvFields, ctx: z.RefinementCtx) {
   if (!env.WEBAPP_ORIGIN) return
 
   const url = new URL(env.WEBAPP_ORIGIN)
@@ -231,7 +236,7 @@ function validateWebappOrigin(env: z.infer<typeof envSchema>, ctx: z.RefinementC
   }
 }
 
-function validateSessionTtls(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx) {
+function validateSessionTtls(env: EnvFields, ctx: z.RefinementCtx) {
   if (env.SESSION_ABSOLUTE_TTL_DAYS < env.REFRESH_TOKEN_TTL_DAYS) {
     ctx.addIssue({
       code: 'custom',
@@ -241,25 +246,51 @@ function validateSessionTtls(env: z.infer<typeof envSchema>, ctx: z.RefinementCt
   }
 }
 
-function validateTrustedProxy(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx) {
-  if (env.TRUST_PROXY && !env.TRUSTED_PROXY_CLIENT_IP_HEADER) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['TRUSTED_PROXY_CLIENT_IP_HEADER'],
-      message: 'TRUSTED_PROXY_CLIENT_IP_HEADER is required when TRUST_PROXY=true',
-    })
-  }
-
-  if (env.TRUSTED_PROXY_CLIENT_IP_POSITION && !env.TRUSTED_PROXY_CLIENT_IP_HEADER) {
+/**
+ * Folds the three proxy variables into one value, so code that reads a client address never sees
+ * a header without the position of the client address in it.
+ */
+function withTrustedProxy(
+  { TRUST_PROXY, TRUSTED_PROXY_CLIENT_IP_HEADER, TRUSTED_PROXY_CLIENT_IP_POSITION, ...env }: EnvFields,
+  ctx: z.RefinementCtx,
+) {
+  if (TRUSTED_PROXY_CLIENT_IP_POSITION && !TRUSTED_PROXY_CLIENT_IP_HEADER) {
     ctx.addIssue({
       code: 'custom',
       path: ['TRUSTED_PROXY_CLIENT_IP_POSITION'],
       message: 'TRUSTED_PROXY_CLIENT_IP_POSITION requires TRUSTED_PROXY_CLIENT_IP_HEADER',
     })
   }
+  if (!TRUST_PROXY) return { ...env, TRUSTED_PROXY: null }
+  if (TRUSTED_PROXY_CLIENT_IP_HEADER && TRUSTED_PROXY_CLIENT_IP_POSITION) {
+    return {
+      ...env,
+      TRUSTED_PROXY: {
+        clientIpHeader: TRUSTED_PROXY_CLIENT_IP_HEADER,
+        clientIpPosition: TRUSTED_PROXY_CLIENT_IP_POSITION,
+      },
+    }
+  }
+
+  if (!TRUSTED_PROXY_CLIENT_IP_HEADER) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['TRUSTED_PROXY_CLIENT_IP_HEADER'],
+      message: 'TRUSTED_PROXY_CLIENT_IP_HEADER is required when TRUST_PROXY=true',
+    })
+  }
+  if (!TRUSTED_PROXY_CLIENT_IP_POSITION) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['TRUSTED_PROXY_CLIENT_IP_POSITION'],
+      message:
+        'TRUSTED_PROXY_CLIENT_IP_POSITION is required when TRUST_PROXY=true. Use last when your proxy appends the client address to the header, as proxies usually do with X-Forwarded-For; use first only when your proxy replaces the whole header.',
+    })
+  }
+  return z.NEVER
 }
 
-function validateJwtSecret(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx) {
+function validateJwtSecret(env: EnvFields, ctx: z.RefinementCtx) {
   if (!isProductionLikeRuntime(env)) return
 
   const invalidProductionFormat = !/^[a-fA-F0-9]{64,}$/.test(env.JWT_SECRET)
@@ -272,7 +303,7 @@ function validateJwtSecret(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx)
   }
 }
 
-function validateProductionRuntime(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx) {
+function validateProductionRuntime(env: EnvFields, ctx: z.RefinementCtx) {
   if (env.NODE_ENV !== 'production') return
 
   if (!env.COOKIE_SECURE) {
@@ -297,7 +328,7 @@ function validateProductionRuntime(env: z.infer<typeof envSchema>, ctx: z.Refine
   }
 }
 
-function isProductionLikeRuntime(env: z.infer<typeof envSchema>) {
+function isProductionLikeRuntime(env: EnvFields) {
   return env.NODE_ENV === 'production' || env.COOKIE_SECURE
 }
 
@@ -310,7 +341,7 @@ function isWeakJwtSecret(secret: string) {
   )
 }
 
-function validateCorsOrigins(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx) {
+function validateCorsOrigins(env: EnvFields, ctx: z.RefinementCtx) {
   if (env.CORS_ORIGINS.length === 0) {
     ctx.addIssue({
       code: 'custom',
@@ -397,7 +428,7 @@ const requiredEmailProviderKeys = {
  * `console` and a provider a multi-line edit for no safety gain. The credential-shaped keys are
  * the opposite, and setting one under the wrong driver is an error.
  */
-function validateEmailEnv(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx) {
+function validateEmailEnv(env: EnvFields, ctx: z.RefinementCtx) {
   const driver = env.EMAIL_DELIVERY
   const sending = driver === 'postbox' || driver === 'resend'
 
@@ -516,7 +547,7 @@ export function isLoopbackStorageEndpoint(endpoint: string) {
  * endpoint outside production needs a deliberate opt-in so a stray `.env` cannot point a
  * development machine at someone's real bucket.
  */
-function validatePrivateStorageEnv(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx) {
+function validatePrivateStorageEnv(env: EnvFields, ctx: z.RefinementCtx) {
   const isProduction = env.NODE_ENV === 'production'
 
   if (env.PRIVATE_STORAGE_DRIVER === 'filesystem') {
@@ -626,7 +657,7 @@ function validatePrivateStorageEnv(env: z.infer<typeof envSchema>, ctx: z.Refine
   }
 }
 
-function validateAppleIapEnv(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx) {
+function validateAppleIapEnv(env: EnvFields, ctx: z.RefinementCtx) {
   const configuredKeys = [
     'APPLE_IAP_BUNDLE_ID',
     'APPLE_IAP_ISSUER_ID',
@@ -664,7 +695,7 @@ function validateAppleIapEnv(env: z.infer<typeof envSchema>, ctx: z.RefinementCt
   }
 }
 
-function validateGooglePlayIapEnv(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx) {
+function validateGooglePlayIapEnv(env: EnvFields, ctx: z.RefinementCtx) {
   const configuredKeys = [
     'GOOGLE_PLAY_PACKAGE_NAME',
     'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64',

@@ -7,7 +7,7 @@ import { createAvatarUpload, deleteAvatar, fetchAvatar, finalizeAvatarUpload } f
 import { AvatarUploadError, describeAvatarFile, uploadAvatarObject } from './upload'
 
 function describeRejection(reason: 'type' | 'too-small' | 'too-large') {
-  if (reason === 'type') return 'Pick a JPEG, PNG, or HEIC image.'
+  if (reason === 'type') return 'Pick a JPEG or PNG image.'
   if (reason === 'too-small') return 'That file is too small to be a photo. Pick another one.'
   return 'Pick an image smaller than 5 MB.'
 }

@@ -5,6 +5,7 @@ import { createStorageObjectKey, type PrivateStorage } from '../../storage'
 import type { AuthHttpEnv } from '../auth'
 import { AvatarsService } from './application/avatars-service'
 import { cleanupPendingUploads } from './application/maintenance'
+import { sharpAvatarImages } from './infrastructure/avatar-images'
 import { createPrismaAvatarMaintenanceStore, createPrismaAvatarsRepository } from './infrastructure/avatars-repository'
 import { createUploadsRoutes } from './transport/routes'
 
@@ -17,6 +18,7 @@ type CreateUploadsModuleOptions = {
 export function createUploadsModule(options: CreateUploadsModuleOptions) {
   const service = new AvatarsService({
     clock: { now: () => new Date() },
+    images: sharpAvatarImages,
     objectKeys: {
       createAvatarKey: (now) => createStorageObjectKey({ namespace: 'avatars', now }),
     },

@@ -612,8 +612,7 @@ describe('push notification API and outbox', () => {
         AUTH_BODY_LIMIT_BYTES: 1024,
         AUTH_RATE_LIMIT_MAX: 2,
         RATE_LIMIT_STORE: 'database',
-        TRUST_PROXY: true,
-        TRUSTED_PROXY_CLIENT_IP_HEADER: 'x-forwarded-for',
+        TRUSTED_PROXY: { clientIpHeader: 'x-forwarded-for', clientIpPosition: 'last' },
       },
       prisma,
     })

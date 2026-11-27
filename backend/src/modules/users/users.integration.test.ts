@@ -221,8 +221,7 @@ describe('users and admin API integration', () => {
         ...env,
         ADMIN_USERS_READ_RATE_LIMIT_MAX: 2,
         AUTH_RATE_LIMIT_MAX: 1,
-        TRUST_PROXY: true,
-        TRUSTED_PROXY_CLIENT_IP_HEADER: 'do-connecting-ip',
+        TRUSTED_PROXY: { clientIpHeader: 'do-connecting-ip', clientIpPosition: 'last' },
       },
       prisma,
     })

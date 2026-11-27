@@ -52,6 +52,7 @@ describe('auth rate limits across backend processes', () => {
     RATE_LIMIT_STORE: 'database',
     TRUST_PROXY: 'true',
     TRUSTED_PROXY_CLIENT_IP_HEADER: 'x-forwarded-for',
+    TRUSTED_PROXY_CLIENT_IP_POSITION: 'last',
   })
   const prisma = createPrisma(databaseUrl)
   const peerPrisma = createPrisma(databaseUrl)
@@ -84,6 +85,34 @@ describe('auth rate limits across backend processes', () => {
     expect((await register(apps[1], '203.0.113.10')).status).toBe(429)
     // Another client is still on its own budget, on either process.
     expect((await register(apps[1], '203.0.113.11')).status).toBe(400)
+  })
+
+  test('counts a spoofed X-Forwarded-For chain against the address the proxy appended', async () => {
+    const register = (spoofedIp: string) =>
+      apps[0].request('/api/auth/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': `${spoofedIp}, 203.0.113.20`,
+        },
+        body: JSON.stringify({ email: 'invalid', password: 'short' }),
+      })
+
+    expect((await register('198.51.100.1')).status).toBe(400)
+    expect((await register('198.51.100.2')).status).toBe(400)
+    expect((await register('198.51.100.3')).status).toBe(429)
+  })
+
+  test('refuses to start when a trusted proxy has no client IP position', () => {
+    expect(() =>
+      loadEnv({
+        DATABASE_URL: databaseUrl,
+        JWT_SECRET: '12345678901234567890123456789012',
+        CORS_ORIGINS: 'http://localhost:5173',
+        TRUST_PROXY: 'true',
+        TRUSTED_PROXY_CLIENT_IP_HEADER: 'x-forwarded-for',
+      }),
+    ).toThrow('TRUSTED_PROXY_CLIENT_IP_POSITION is required when TRUST_PROXY=true')
   })
 
   test('auth:sessions:cleanup drops spent windows and keeps the one still counting', async () => {

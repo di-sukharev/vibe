@@ -13,16 +13,10 @@ export const AVATAR_MIN_BYTES = 64
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024
 
 /**
- * HEIC arrives under two names: browsers and phones disagree about whether an ISO-BMFF image
- * is `image/heic` or `image/heif`, and the declared type is part of the upload signature, so a
- * mismatch would break the PUT rather than degrade it. Both are accepted and treated alike.
+ * The backend re-encodes every avatar, and its image library cannot decode HEIC. iOS converts a
+ * HEIC photo to JPEG when the file input does not accept HEIC.
  */
-export const avatarContentTypeSchema = z.enum([
-  'image/jpeg',
-  'image/png',
-  'image/heic',
-  'image/heif',
-])
+export const avatarContentTypeSchema = z.enum(['image/jpeg', 'image/png'])
 
 /**
  * `z.url()` accepts `javascript:` and `data:`, which is exactly the hazard docs/STORAGE.md

@@ -465,11 +465,7 @@ function logoutExpoPushTokens(input: {
 }
 
 function requestMetadata(c: Context, env: AppEnv): { userAgent?: string; ipAddress?: string } {
-  const ipAddress = clientAddress(c, {
-    trustProxy: env.TRUST_PROXY,
-    trustedProxyClientIpHeader: env.TRUSTED_PROXY_CLIENT_IP_HEADER,
-    trustedProxyClientIpPosition: env.TRUSTED_PROXY_CLIENT_IP_POSITION,
-  })
+  const ipAddress = clientAddress(c, env.TRUSTED_PROXY)
   return {
     userAgent: c.req.header('user-agent'),
     ipAddress: ipAddress === 'unknown' ? undefined : ipAddress,

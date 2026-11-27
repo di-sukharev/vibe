@@ -26,6 +26,7 @@ export type ProviderRequest = {
  * | a thrown fetch, our timeout, the caller aborting | transient |
  * | 408, 429, or any 5xx                             | transient |
  * | 401, 403, or 404                                 | transient |
+ * | a non-2xx with a code in `transientCodes`        | transient |
  * | any other non-2xx                                | permanent |
  * | 2xx whose body will not parse                    | transient |
  *
@@ -124,10 +125,28 @@ export async function sendProviderRequest({
  */
 const transientStatuses = new Set([401, 403, 404, 408, 429])
 
+/**
+ * SESv2 codes that Postbox answers with 400 although a later attempt can succeed: throttling and
+ * quotas, a paused or suspended account, and an unverified sending domain. The account and domain
+ * cases are operator errors for the same reason as the auth statuses above. See the SendEmail
+ * errors in the Postbox API reference (yandex.cloud/en/docs/postbox/aws-compatible-api/api-ref/send-email)
+ * and the SES quota errors (docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html).
+ */
+const transientCodes = new Set([
+  'AccountSuspendedException',
+  'LimitExceededException',
+  'MailFromDomainNotVerifiedException',
+  'SendingPausedException',
+  'ThrottlingException',
+  'TooManyRequestsException',
+])
+
 async function providerResponseError(provider: string, response: Response) {
   const code = await providerErrorCode(response)
   const kind =
-    transientStatuses.has(response.status) || response.status >= 500 ? 'transient' : 'permanent'
+    transientStatuses.has(response.status) || response.status >= 500 || (code !== null && transientCodes.has(code))
+      ? 'transient'
+      : 'permanent'
 
   return new EmailDeliveryError(
     kind,
@@ -148,8 +167,8 @@ async function providerErrorCode(response: Response): Promise<string | null> {
   if (body === null || typeof body !== 'object') return null
 
   const record = body as Record<string, unknown>
-  // `name` is Resend's code; `__type` and `code` are the SESv2 shapes Postbox inherits.
-  const candidate = record.name ?? record.__type ?? record.code
+  // `name` is Resend's code; Postbox documents `Code`; `__type` and `code` are other SESv2 shapes.
+  const candidate = record.name ?? record.Code ?? record.__type ?? record.code
 
   return typeof candidate === 'string' && /^[\w.#:-]{1,64}$/.test(candidate) ? candidate : null
 }

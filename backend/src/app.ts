@@ -112,9 +112,7 @@ export function createApp({
     bodyLimitBytes: env.AUTH_BODY_LIMIT_BYTES,
     rateLimitMax: env.AUTH_RATE_LIMIT_MAX,
     rateLimitWindowSeconds: env.AUTH_RATE_LIMIT_WINDOW_SECONDS,
-    trustProxy: env.TRUST_PROXY,
-    trustedProxyClientIpHeader: env.TRUSTED_PROXY_CLIENT_IP_HEADER,
-    trustedProxyClientIpPosition: env.TRUSTED_PROXY_CLIENT_IP_POSITION,
+    trustedProxy: env.TRUSTED_PROXY,
   }
   for (const middleware of createIngressSecurity({
     ...publicWriteSecurity,
