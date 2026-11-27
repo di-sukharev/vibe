@@ -472,8 +472,44 @@ describe('iap API integration', () => {
     expect(await prisma.subscriptionEntitlement.count()).toBe(0)
   })
 
+  test('does not ask Apple about original transactions that belong to another account', async () => {
+    const owner = await registerAndAuthorize('reconcile-owner@example.com')
+    const other = await registerAndAuthorize('reconcile-other@example.com')
+    verifier.setTransaction('signed-owner-active', activeTransaction(owner.user.id))
+    expect((await postJson('/api/iap/app-store/transactions', owner.accessToken, {
+      signedTransactionInfo: 'signed-owner-active',
+    })).status).toBe(200)
+    const appleStatusLookups: string[] = []
+    app = createApp({
+      env,
+      prisma,
+      appStoreIapVerifier: {
+        verifyTransaction: (signed) => verifier.verifyTransaction(signed),
+        verifyRenewalInfo: (signed) => verifier.verifyRenewalInfo(signed),
+        verifyNotification: (signed) => verifier.verifyNotification(signed),
+        async getSubscriptionStatuses(input) {
+          appleStatusLookups.push(input.transactionId)
+          return verifier.getSubscriptionStatuses(input)
+        },
+      },
+    })
+
+    const foreign = await postJson('/api/iap/app-store/reconcile', other.accessToken, {
+      originalTransactionIds: ['original-active', 'original-unknown'],
+    })
+    const own = await postJson('/api/iap/app-store/reconcile', owner.accessToken, {
+      originalTransactionIds: ['original-active'],
+    })
+
+    expect(foreign.status).toBe(200)
+    expect((await foreign.json()).subscription).toMatchObject({ isActive: false })
+    expect(own.status).toBe(200)
+    expect(appleStatusLookups).toEqual(['original-active'])
+  })
+
   test('continues original transaction reconciliation when one cached signed transaction is invalid', async () => {
     const session = await registerAndAuthorize('mixed-reconcile@example.com')
+    await linkOriginalActiveChain(session)
     verifier.setTransaction('signed-status-active', {
       ...activeTransaction(session.user.id),
       transactionId: 'transaction-status-active',
@@ -731,6 +767,7 @@ describe('iap API integration', () => {
 
   test('reconciles expired App Store status to an inactive entitlement', async () => {
     const session = await registerAndAuthorize('expired@example.com')
+    await linkOriginalActiveChain(session)
     verifier.setTransaction('signed-expired', {
       ...activeTransaction(session.user.id),
       expiresDate: Date.now() - 24 * 60 * 60 * 1000,
@@ -851,8 +888,36 @@ describe('iap API integration', () => {
     expect(await readSubscription(session.accessToken)).toMatchObject({ isActive: true, transactionId: 'transaction-webhook-resigned' })
   })
 
+  test('writes nothing for an App Store webhook before its signature verifies', async () => {
+    const webhookRowsDuringVerification: number[] = []
+    const observedApp = createApp({
+      env,
+      prisma,
+      appStoreIapVerifier: {
+        verifyTransaction: (signed) => verifier.verifyTransaction(signed),
+        verifyRenewalInfo: (signed) => verifier.verifyRenewalInfo(signed),
+        getSubscriptionStatuses: (input) => verifier.getSubscriptionStatuses(input),
+        async verifyNotification(signedPayload) {
+          webhookRowsDuringVerification.push(await prisma.appStoreWebhook.count())
+          return verifier.verifyNotification(signedPayload)
+        },
+      },
+    })
+
+    const forged = await observedApp.request('/api/webhooks/app-store', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ signedPayload: 'signed-webhook-forged' }),
+    })
+
+    expect(forged.status).toBe(400)
+    expect(webhookRowsDuringVerification).toEqual([0])
+    expect(await prisma.appStoreWebhook.count()).toBe(0)
+  })
+
   test('persists Apple grace expiration and removes access on status-only revocation', async () => {
     const session = await registerAndAuthorize('grace-revoked@example.com')
+    await linkOriginalActiveChain(session)
     const graceExpiry = Date.now() + 3 * 24 * 60 * 60 * 1000
     verifier.setTransaction('signed-grace', {
       ...activeTransaction(session.user.id), expiresDate: Date.now() - 24 * 60 * 60 * 1000,
@@ -1467,6 +1532,20 @@ describe('iap API integration', () => {
     })
     expect(response.status).toBe(200)
     return (await response.json() as { accessToken: string }).accessToken
+  }
+
+  // Reconcile asks Apple only about chains that the account already stored, so store an old period.
+  async function linkOriginalActiveChain(session: Awaited<ReturnType<typeof registerAndAuthorize>>) {
+    verifier.setTransaction('signed-first-period', {
+      ...activeTransaction(session.user.id),
+      expiresDate: Date.now() - 30 * 24 * 60 * 60 * 1000,
+      purchaseDate: Date.now() - 60 * 24 * 60 * 60 * 1000,
+      transactionId: 'transaction-first-period',
+      webOrderLineItemId: 'web-order-first-period',
+    })
+    expect((await postJson('/api/iap/app-store/transactions', session.accessToken, {
+      signedTransactionInfo: 'signed-first-period',
+    })).status).toBe(200)
   }
 
   async function registerAndAuthorize(email: string) {

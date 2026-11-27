@@ -49,7 +49,8 @@ export const socialAuthProviderDeps = {
     })
     const subject = normalizeProviderSubject(payload.sub)
 
-    if (!subject) {
+    // Apple sends `email_verified` as a boolean in some tokens and as a string in others.
+    if (!subject || (payload.email !== undefined && String(payload.email_verified) !== 'true')) {
       throw invalidProviderToken('Apple')
     }
 

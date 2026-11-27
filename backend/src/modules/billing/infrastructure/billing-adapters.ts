@@ -167,6 +167,14 @@ export function createBillingDependencies(input: {
       getGooglePlayVerificationRevision: (request) =>
         getGooglePlayVerificationRevision(input.db, request),
       claimAppStoreWebhook: (signedPayload) => claimAppStoreWebhook(input.db, signedPayload),
+      findOwnedAppStoreOriginalTransactionIds: async ({ originalTransactionIds, userId }) => {
+        const transactions = await input.db.appStoreTransaction.findMany({
+          where: { originalTransactionId: { in: originalTransactionIds }, userId },
+          distinct: ['originalTransactionId'],
+          select: { originalTransactionId: true },
+        })
+        return transactions.map((transaction) => transaction.originalTransactionId)
+      },
       findGooglePlayPurchases: async (userId) => {
         const purchases = await input.db.googlePlaySubscriptionPurchase.findMany({
           where: { userId, supersededById: null },

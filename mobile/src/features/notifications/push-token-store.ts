@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
@@ -71,8 +72,8 @@ export async function beginPushInstallationMutation(): Promise<PushInstallationM
     const current = await readPushInstallationState();
     const next = nextPushInstallationRegistration(
       current,
-      createInstallationId,
-      createInstallationSecret,
+      randomUUID,
+      randomUUID,
     );
     await setItem(pushInstallationStateKey, JSON.stringify(next));
     return {
@@ -266,16 +267,4 @@ export async function unregisterStoredExpoPushToken(api: {
 
 async function readPushInstallationState(): Promise<PushInstallationRegistration | null> {
   return parsePushInstallationRegistration(await getItem(pushInstallationStateKey));
-}
-
-function createInstallationId() {
-  const randomUUID = globalThis.crypto?.randomUUID;
-  if (typeof randomUUID !== 'function') {
-    throw new Error('Secure random UUID generation is unavailable');
-  }
-  return randomUUID.call(globalThis.crypto);
-}
-
-function createInstallationSecret() {
-  return createInstallationId();
 }

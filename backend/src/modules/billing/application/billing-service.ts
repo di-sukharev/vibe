@@ -76,7 +76,14 @@ export class BillingService {
       )
     }
 
-    for (const originalTransactionId of input.originalTransactionIds ?? []) {
+    // Apple answers for any transaction of this app, so ask only about this user's own chains.
+    const ownedOriginalTransactionIds = input.originalTransactionIds?.length
+      ? await this.dependencies.repository.findOwnedAppStoreOriginalTransactionIds({
+          originalTransactionIds: input.originalTransactionIds,
+          userId: input.userId,
+        })
+      : []
+    for (const originalTransactionId of ownedOriginalTransactionIds) {
       if (deadline - this.now().getTime() < minimumAppStoreReconcileAttemptBudgetMs) break
       await recordAttempt(state, async () => {
         const statusItems = await this.dependencies.appStore.getSubscriptionStatuses({
@@ -283,6 +290,14 @@ export class BillingService {
   }
 
   async processAppStoreWebhook(signedPayload: string) {
+    const details = await this.dependencies.appStore.verifyNotification(signedPayload)
+    const verifiedTransaction = details.signedTransactionInfo
+      ? await this.dependencies.appStore.verifyTransaction(details.signedTransactionInfo)
+      : null
+    const verifiedRenewal = details.signedRenewalInfo
+      ? await this.dependencies.appStore.verifyRenewalInfo(details.signedRenewalInfo)
+      : null
+
     const webhook = await this.dependencies.repository.claimAppStoreWebhook(signedPayload)
     if (webhook.status === 'processed') return { duplicate: true, subscription: null }
     if (webhook.status === 'in_progress') {
@@ -295,14 +310,6 @@ export class BillingService {
     let claim = { claimToken: webhook.claimToken, id: webhook.id }
 
     try {
-      const details = await this.dependencies.appStore.verifyNotification(signedPayload)
-      const verifiedTransaction = details.signedTransactionInfo
-        ? await this.dependencies.appStore.verifyTransaction(details.signedTransactionInfo)
-        : null
-      const verifiedRenewal = details.signedRenewalInfo
-        ? await this.dependencies.appStore.verifyRenewalInfo(details.signedRenewalInfo)
-        : null
-
       const verifiedWebhook = await this.dependencies.repository.claimVerifiedAppStoreWebhook({
         claimToken: claim.claimToken,
         details,

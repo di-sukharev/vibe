@@ -117,6 +117,10 @@ export type BillingRepository = {
     id: string
     verifiedTransaction?: VerifiedAppStoreTransaction | null
   }): Promise<AppStoreWebhookClaim>
+  findOwnedAppStoreOriginalTransactionIds(input: {
+    originalTransactionIds: string[]
+    userId: string
+  }): Promise<string[]>
   findGooglePlayPurchases(userId: string): Promise<GooglePlayPurchaseReference[]>
   findGooglePlayPurchasesDue(input: {
     before: Date

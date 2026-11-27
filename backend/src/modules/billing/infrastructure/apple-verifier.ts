@@ -168,7 +168,9 @@ export function createAppStoreSubscriptionVerifier(
     try {
       verifier = new SignedDataVerifier(
         readRootCertificates(),
-        false,
+        // Online checks query Apple's OCSP responder for revoked signing certificates. Sandbox
+        // stays offline, so local runs and tests need no network.
+        environment === Environment.PRODUCTION,
         environment,
         requireBundleId(),
         environment === Environment.PRODUCTION ? env.APPLE_IAP_APP_APPLE_ID : undefined,
