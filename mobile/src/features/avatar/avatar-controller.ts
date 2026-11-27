@@ -8,7 +8,7 @@ import type { PickedAvatar } from './picker';
  * The upload sequence, as a plain function.
  *
  * Ticket, then bytes, then finalize - and finalize only after storage has the bytes, because it
- * is the step that verifies size, type, and magic bytes before publishing. Keeping the sequence
+ * is the step where the backend checks the size and re-encodes the image before publishing. Keeping the sequence
  * out of the provider is what lets it be tested without React and without a native module.
  */
 export async function uploadPickedAvatar(input: {

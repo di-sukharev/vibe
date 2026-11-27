@@ -5,6 +5,8 @@ import {
   AppStoreServerAPIClient,
   Environment,
   SignedDataVerifier,
+  VerificationException,
+  VerificationStatus,
   type JWSRenewalInfoDecodedPayload,
   type JWSTransactionDecodedPayload,
   type ResponseBodyV2DecodedPayload,
@@ -229,7 +231,7 @@ export function createAppStoreSubscriptionVerifier(
         payload: await verify(getVerifier(environment)),
       }
     } catch (error) {
-      if (isIapConfigurationError(error)) throw error
+      if (isIapConfigurationError(error) || isRetryableVerificationFailure(error)) throw error
       throw new BillingFailure(
         'IAP_INVALID_TRANSACTION',
         'App Store signed payload could not be verified',
@@ -281,6 +283,15 @@ export function createAppStoreSubscriptionVerifier(
 
 function isIapConfigurationError(error: unknown) {
   return error instanceof BillingFailure && error.code === 'IAP_NOT_CONFIGURED'
+}
+
+// Apple's OCSP responder was unreachable. The payload may be genuine, so the request fails as a
+// logged 500 that Apple and the client retry, not as a rejected transaction.
+function isRetryableVerificationFailure(error: unknown) {
+  return (
+    error instanceof VerificationException &&
+    error.status === VerificationStatus.RETRYABLE_VERIFICATION_FAILURE
+  )
 }
 
 function withApplicationDeadline<T>(

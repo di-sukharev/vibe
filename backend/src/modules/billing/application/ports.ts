@@ -110,12 +110,10 @@ export type BillingRepository = {
     purchaseToken: string
     userId: string
   }): Promise<GooglePlayVerificationRevision>
-  claimAppStoreWebhook(signedPayload: string): Promise<AppStoreWebhookClaim>
-  claimVerifiedAppStoreWebhook(input: {
-    claimToken: string
+  claimAppStoreWebhook(input: {
     details: AppStoreNotificationDetails
-    id: string
-    verifiedTransaction?: VerifiedAppStoreTransaction | null
+    signedPayload: string
+    verifiedTransaction: VerifiedAppStoreTransaction | null
   }): Promise<AppStoreWebhookClaim>
   findOwnedAppStoreOriginalTransactionIds(input: {
     originalTransactionIds: string[]

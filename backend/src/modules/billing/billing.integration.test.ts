@@ -888,6 +888,49 @@ describe('iap API integration', () => {
     expect(await readSubscription(session.accessToken)).toMatchObject({ isActive: true, transactionId: 'transaction-webhook-resigned' })
   })
 
+  test('defers an App Store webhook while another delivery holds a fresh claim and takes over a stale one', async () => {
+    const session = await registerAndAuthorize('webhook-concurrent@example.com')
+    verifier.setTransaction('signed-webhook-concurrent-active', {
+      ...activeTransaction(session.user.id),
+      transactionId: 'transaction-webhook-concurrent',
+    })
+    verifier.setNotification('signed-webhook-concurrent', {
+      notificationUUID: 'notification-concurrent-1',
+      notificationType: 'DID_RENEW' as const,
+      data: {
+        environment: Environment.SANDBOX,
+        signedTransactionInfo: 'signed-webhook-concurrent-active',
+        status: Status.ACTIVE,
+      },
+    })
+    const otherDelivery = await prisma.appStoreWebhook.create({
+      data: {
+        claimToken: '00000000-0000-4000-8000-000000000001',
+        claimedAt: new Date(),
+        notificationUuid: 'notification-concurrent-1',
+        signedPayloadHash: 'hash-of-another-signature',
+      },
+    })
+    const deliver = () => app.request('/api/webhooks/app-store', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ signedPayload: 'signed-webhook-concurrent' }),
+    })
+
+    const deferred = await deliver()
+    await prisma.appStoreWebhook.update({
+      where: { id: otherDelivery.id },
+      data: { claimedAt: new Date(Date.now() - 6 * 60 * 1000) },
+    })
+    const takenOver = await deliver()
+
+    expect(deferred.status).toBe(503)
+    expect(takenOver.status).toBe(200)
+    expect(await takenOver.json()).toMatchObject({ duplicate: false })
+    expect(await prisma.appStoreWebhook.count()).toBe(1)
+    expect(await readSubscription(session.accessToken)).toMatchObject({ isActive: true, transactionId: 'transaction-webhook-concurrent' })
+  })
+
   test('writes nothing for an App Store webhook before its signature verifies', async () => {
     const webhookRowsDuringVerification: number[] = []
     const observedApp = createApp({

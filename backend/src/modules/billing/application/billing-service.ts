@@ -298,7 +298,11 @@ export class BillingService {
       ? await this.dependencies.appStore.verifyRenewalInfo(details.signedRenewalInfo)
       : null
 
-    const webhook = await this.dependencies.repository.claimAppStoreWebhook(signedPayload)
+    const webhook = await this.dependencies.repository.claimAppStoreWebhook({
+      details,
+      signedPayload,
+      verifiedTransaction,
+    })
     if (webhook.status === 'processed') return { duplicate: true, subscription: null }
     if (webhook.status === 'in_progress') {
       throw new BillingFailure(
@@ -307,29 +311,9 @@ export class BillingService {
       )
     }
 
-    let claim = { claimToken: webhook.claimToken, id: webhook.id }
+    const claim = { claimToken: webhook.claimToken, id: webhook.id }
 
     try {
-      const verifiedWebhook = await this.dependencies.repository.claimVerifiedAppStoreWebhook({
-        claimToken: claim.claimToken,
-        details,
-        id: claim.id,
-        verifiedTransaction,
-      })
-      if (verifiedWebhook.status === 'processed') {
-        return { duplicate: true, subscription: null }
-      }
-      if (verifiedWebhook.status === 'in_progress') {
-        throw new BillingFailure(
-          'IAP_WEBHOOK_IN_PROGRESS',
-          'App Store webhook is already being processed; retry later',
-        )
-      }
-      claim = {
-        claimToken: verifiedWebhook.claimToken,
-        id: verifiedWebhook.id,
-      }
-
       if (!details.signedTransactionInfo || !verifiedTransaction) {
         await this.dependencies.repository.markAppStoreWebhookProcessed(claim)
         return { duplicate: false, subscription: null }

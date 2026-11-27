@@ -66,56 +66,20 @@ export async function getSubscriptionSnapshot(db: DbClient, userId: string): Pro
   return entitlement ? toSubscriptionSnapshot(entitlement, now) : inactiveSubscriptionSnapshot()
 }
 
-export async function claimAppStoreWebhook(db: DbClient, signedPayload: string) {
-  const signedPayloadHash = hashToken(signedPayload)
-  const claimToken = randomUUID()
-  const claimedAt = new Date()
-  try {
-    const webhook = await db.appStoreWebhook.create({
-      data: { claimToken, claimedAt, signedPayloadHash },
-    })
-    return { status: 'claimed' as const, claimToken, id: webhook.id }
-  } catch (error) {
-    if (!isUniqueConstraintError(error)) throw error
-  }
-
-  const webhook = await db.appStoreWebhook.findUnique({
-    where: { signedPayloadHash },
-    select: { id: true, processedAt: true },
-  })
-  if (!webhook) {
-    throw new BillingFailure(
-      'IAP_WEBHOOK_IN_PROGRESS',
-      'App Store webhook claim changed concurrently; retry later',
-    )
-  }
-  if (webhook.processedAt) return { status: 'processed' as const }
-
-  const reclaimed = await db.appStoreWebhook.updateMany({
-    where: {
-      signedPayloadHash,
-      processedAt: null,
-      OR: [
-        { claimedAt: null },
-        { claimedAt: { lt: new Date(claimedAt.getTime() - APP_STORE_WEBHOOK_CLAIM_LEASE_MS) } },
-      ],
-    },
-    data: { claimToken, claimedAt },
-  })
-
-  if (reclaimed.count === 0) return { status: 'in_progress' as const }
-  return { status: 'claimed' as const, claimToken, id: webhook.id }
-}
-
-export async function claimVerifiedAppStoreWebhook(
+/**
+ * Apple re-signs a notification when it retries one, so a delivery is the same notification as an
+ * earlier one when its UUID matches. The payload hash only identifies a payload without a UUID.
+ */
+export async function claimAppStoreWebhook(
   db: DbClient,
   input: {
-    claimToken: string
     details: AppStoreNotificationDetails
-    id: string
-    verifiedTransaction?: VerifiedAppStoreTransaction | null
+    signedPayload: string
+    verifiedTransaction: VerifiedAppStoreTransaction | null
   },
 ): Promise<AppStoreWebhookClaim> {
+  const signedPayloadHash = hashToken(input.signedPayload)
+  const claimToken = randomUUID()
   const claimedAt = new Date()
   const transaction = input.verifiedTransaction?.payload ?? null
   const verifiedData = {
@@ -126,78 +90,43 @@ export async function claimVerifiedAppStoreWebhook(
     subtype: input.details.subtype,
     transactionId: transaction?.transactionId ?? null,
   }
-
   try {
-    const result = await db.appStoreWebhook.updateMany({
-      where: {
-        claimToken: input.claimToken,
-        id: input.id,
-        processedAt: null,
-      },
-      data: { ...verifiedData, claimedAt },
+    const webhook = await db.appStoreWebhook.create({
+      data: { ...verifiedData, claimToken, claimedAt, signedPayloadHash },
     })
-    if (result.count === 0) throw webhookClaimLostError()
-    return {
-      status: 'claimed',
-      claimToken: input.claimToken,
-      id: input.id,
-    }
+    return { status: 'claimed', claimToken, id: webhook.id }
   } catch (error) {
-    if (!input.details.notificationUuid || !isUniqueConstraintError(error)) throw error
+    if (!isUniqueConstraintError(error)) throw error
   }
 
-  const existing = await db.appStoreWebhook.findUnique({
-    where: { notificationUuid: input.details.notificationUuid },
+  const webhook = await db.appStoreWebhook.findUnique({
+    where: input.details.notificationUuid
+      ? { notificationUuid: input.details.notificationUuid }
+      : { signedPayloadHash },
     select: { id: true, processedAt: true },
   })
-  if (!existing) {
+  if (!webhook) {
     throw new BillingFailure(
       'IAP_WEBHOOK_IN_PROGRESS',
-      'App Store webhook identity changed concurrently; retry later',
+      'App Store webhook claim changed concurrently; retry later',
     )
   }
-
-  const provisionalReleased = await db.appStoreWebhook.deleteMany({
-    where: {
-      claimToken: input.claimToken,
-      id: input.id,
-      notificationUuid: null,
-      processedAt: null,
-    },
-  })
-  if (provisionalReleased.count === 0) throw webhookClaimLostError()
-  if (existing.processedAt) return { status: 'processed' }
+  if (webhook.processedAt) return { status: 'processed' }
 
   const reclaimed = await db.appStoreWebhook.updateMany({
     where: {
-      id: existing.id,
+      id: webhook.id,
       processedAt: null,
       OR: [
         { claimedAt: null },
         { claimedAt: { lt: new Date(claimedAt.getTime() - APP_STORE_WEBHOOK_CLAIM_LEASE_MS) } },
       ],
     },
-    data: {
-      ...verifiedData,
-      claimToken: input.claimToken,
-      claimedAt,
-    },
+    data: { claimToken, claimedAt },
   })
-  if (reclaimed.count === 1) {
-    return {
-      status: 'claimed',
-      claimToken: input.claimToken,
-      id: existing.id,
-    }
-  }
 
-  const latest = await db.appStoreWebhook.findUnique({
-    where: { id: existing.id },
-    select: { processedAt: true },
-  })
-  return latest?.processedAt
-    ? { status: 'processed' }
-    : { status: 'in_progress' }
+  if (reclaimed.count === 0) return { status: 'in_progress' }
+  return { status: 'claimed', claimToken, id: webhook.id }
 }
 
 export async function markAppStoreWebhookProcessed(

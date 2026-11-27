@@ -23,9 +23,8 @@ import type { AvatarPickerPort, PickedAvatar } from './picker';
  * original proportions; the avatar is rendered with `contentFit="cover"` in a circle, so it is
  * cropped for display either way.
  *
- * Normalizing to JPEG also means an iPhone's HEIC photo is stored in a format every client can
- * render. That is client-side convenience only - the backend still verifies the magic bytes of
- * whatever actually arrives.
+ * Normalizing to JPEG is also required for an iPhone's HEIC photo: the backend accepts only JPEG
+ * and PNG, and it decodes and re-encodes whatever actually arrives.
  */
 export function createExpoAvatarPicker({
   measureBytes,

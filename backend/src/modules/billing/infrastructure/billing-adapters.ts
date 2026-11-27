@@ -11,7 +11,6 @@ import {
   applyVerifiedAppStoreTransaction,
   applyVerifiedGooglePlayPurchase,
   claimAppStoreWebhook,
-  claimVerifiedAppStoreWebhook,
   getSubscriptionSnapshot,
   getGooglePlayVerificationRevision,
   retireUnavailableGooglePlayPurchase,
@@ -166,7 +165,7 @@ export function createBillingDependencies(input: {
         }),
       getGooglePlayVerificationRevision: (request) =>
         getGooglePlayVerificationRevision(input.db, request),
-      claimAppStoreWebhook: (signedPayload) => claimAppStoreWebhook(input.db, signedPayload),
+      claimAppStoreWebhook: (request) => claimAppStoreWebhook(input.db, request),
       findOwnedAppStoreOriginalTransactionIds: async ({ originalTransactionIds, userId }) => {
         const transactions = await input.db.appStoreTransaction.findMany({
           where: { originalTransactionId: { in: originalTransactionIds }, userId },
@@ -259,15 +258,6 @@ export function createBillingDependencies(input: {
       },
       getSubscription: (userId) => getSubscriptionSnapshot(input.db, userId),
       markAppStoreWebhookProcessed: (claim) => markAppStoreWebhookProcessed(input.db, claim),
-      claimVerifiedAppStoreWebhook: ({ claimToken, details, id, verifiedTransaction }) =>
-        claimVerifiedAppStoreWebhook(input.db, {
-          claimToken,
-          details,
-          id,
-          verifiedTransaction: verifiedTransaction
-            ? verifiedTransaction
-            : null,
-        }),
       releaseAppStoreWebhookClaim: (claim) =>
         releaseFailedAppStoreWebhookClaim(input.db, claim),
       resolveAppStoreWebhookUserId: (verifiedTransaction) =>
