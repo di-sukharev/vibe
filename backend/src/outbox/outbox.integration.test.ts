@@ -172,7 +172,7 @@ describe('the task outbox against a real database', () => {
     }
   })
 
-  test('a stale lease of a type this deployment cannot run is left to the deployment that can', async () => {
+  test('a stale lease of a type this deployment cannot run is left to the deployment that can, and reported', async () => {
     const { id } = await enqueueTask(
       prisma,
       { type: 'shipped:later', dedupeKey: 'foreign-lease', payload: {} },
@@ -182,7 +182,7 @@ describe('the task outbox against a real database', () => {
 
     const metrics = await drainTaskOutbox(runtime, { handlers: registry(async () => undefined), now: now() })
 
-    expect(metrics.recoveredStale).toBe(0)
+    expect(metrics).toMatchObject({ recoveredStale: 0, unhandled: 1 })
     expect(await prisma.taskOutbox.findUniqueOrThrow({ where: { id } })).toMatchObject({
       attempts: 1,
       status: 'processing',

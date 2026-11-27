@@ -132,7 +132,7 @@ export async function drainTaskOutbox(
     metrics.deleted = await deleteExpiredTasks(prisma, { limit: sweepLimit, now, retentionDays })
   }
 
-  const summary = await summarizeBacklog(prisma, { now, types })
+  const summary = await summarizeBacklog(prisma, { leaseStaleMs, now, types })
   metrics.backlog = summary.backlog
   metrics.oldestPendingAgeSeconds = summary.oldestPendingAgeSeconds
   metrics.unhandled = summary.unhandled
