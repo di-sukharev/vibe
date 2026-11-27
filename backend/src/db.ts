@@ -9,14 +9,10 @@ export function createPrisma(connectionString: string) {
 
 export type DbClient = ReturnType<typeof createPrisma>
 
-// Push admission intentionally holds its per-user fence through the provider
-// call. Authority transitions take the target fence before the short global
-// role-policy section, but acquire the user's auth lock only after that section
-// so a queued role change does not block the user's login.
-export const maximumPushSendFenceTransactionMs = 120_000
 export const userAuthorityTransitionTransactionOptions = {
-  timeout: maximumPushSendFenceTransactionMs + 15_000,
+  timeout: 15_000,
 } as const
+
 export const userAuthenticationSessionTransactionOptions = {
   timeout: userAuthorityTransitionTransactionOptions.timeout + 5_000,
 } as const

@@ -860,6 +860,59 @@ describe('push notification API and outbox', () => {
     expect(requests).toBe(0)
   })
 
+  test('a logout does not wait for a push send that is already in flight', async () => {
+    const session = await registerUser('logout-during-send@example.com')
+    await prisma.pushToken.create({
+      data: {
+        expoPushToken: 'ExponentPushToken[logout-during-send]',
+        registrationSessionId: session.sessionId,
+        userId: session.userId,
+      },
+    })
+    const queued = await enqueuePushNotification(prisma, {
+      body: 'Sent while the user logs out',
+      dedupeKey: 'logout-during-send',
+      title: 'In flight',
+      userId: session.userId,
+    })
+    const sendStarted = Promise.withResolvers<void>()
+    const releaseSend = Promise.withResolvers<void>()
+    const processing = processPushOutbox(
+      {
+        env,
+        prisma,
+        pushClientOptions: {
+          fetchImpl: async () => {
+            sendStarted.resolve()
+            await releaseSend.promise
+            return json({ data: [{ id: 'logout-during-send-ticket', status: 'ok' }] })
+          },
+        },
+      },
+      { onlyIds: [queued.id] },
+    )
+    await sendStarted.promise
+
+    const logout = await Promise.race([
+      app.request('/api/auth/token/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: session.refreshToken }),
+      }),
+      Bun.sleep(3_000).then(() => 'still waiting for the send' as const),
+    ])
+    releaseSend.resolve()
+    await processing
+
+    expect(logout).toBeInstanceOf(Response)
+    expect((logout as Response).status).toBe(204)
+    expect(await prisma.pushToken.count({ where: { userId: session.userId } })).toBe(0)
+    expect(await prisma.pushNotificationOutbox.findUniqueOrThrow({
+      where: { id: queued.id },
+      select: { status: true },
+    })).toEqual({ status: PushNotificationOutboxStatus.sent })
+  })
+
   test('lazily binds migrated legacy tokens before delivery', async () => {
     const session = await registerUser('legacy-token-rollout-delivery@example.com')
     const expoPushToken = 'ExponentPushToken[legacy-rollout-delivery]'

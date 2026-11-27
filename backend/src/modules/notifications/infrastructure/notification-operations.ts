@@ -10,7 +10,6 @@ import {
   acquirePushInstallationLock,
   acquirePushTokenValueLock,
   acquirePushTokenUserLock,
-  maximumPushSendFenceTransactionMs,
   type DbClient,
 } from '../../../db'
 import type { AppEnv } from '../../../env'
@@ -1229,14 +1228,18 @@ async function sendAuthorizedPushBatch(
 ) {
   const requestTimeoutMs =
     context.pushClientOptions?.requestTimeoutMs ?? defaultExpoPushRequestTimeoutMs
-  const timing = outboxSendFenceTiming(processingStaleMs, requestTimeoutMs)
+  // The admission touch renews the outbox lease. The send must end before that lease goes stale,
+  // or another worker could requeue the item and send it a second time.
+  const safetyMs = Math.min(5_000, Math.max(1, Math.floor(requestTimeoutMs / 6)))
   const deadline = createSendDeadlineSignal(
     [signal, context.pushClientOptions?.signal],
-    timing.providerDeadlineMs,
+    processingStaleMs - safetyMs,
   )
 
   try {
-    return await context.prisma.$transaction(async (tx) => {
+    // Admission is short and commits before the send. A logout or token change that commits
+    // after admission does not wait for the provider; a push admitted before it can still arrive.
+    const admittedTokens = await context.prisma.$transaction(async (tx) => {
       await acquirePushTokenUserLock(tx, item.userId)
       for (const expoPushToken of sortedUnique(
         selectedTokens.map((token) => token.expoPushToken),
@@ -1251,11 +1254,10 @@ async function sendAuthorizedPushBatch(
         await acquirePushInstallationLock(tx, installationId)
       }
 
-      const admissionNow = new Date()
       const activeSessionIds = await findActivePushRegistrationSessionIds(
         tx,
         item.userId,
-        admissionNow,
+        new Date(),
         context.env.SESSION_ABSOLUTE_TTL_DAYS,
       )
       const currentTokens = await tx.pushToken.findMany({
@@ -1278,7 +1280,9 @@ async function sendAuthorizedPushBatch(
         installationId: token.installationId,
         registrationSessionId: token.registrationSessionId,
       }]))
-      const admittedTokens = selectedTokens.filter((selectedToken) => {
+
+      if (!(await touchOutboxProcessing(tx, item.id, processingToken))) return null
+      return selectedTokens.filter((selectedToken) => {
         const currentToken = currentTokensById.get(selectedToken.id)
         return (
           currentToken?.expoPushToken === selectedToken.expoPushToken &&
@@ -1287,75 +1291,41 @@ async function sendAuthorizedPushBatch(
           currentToken.registrationSessionId === selectedToken.registrationSessionId
         )
       })
-
-      if (!(await touchOutboxProcessing(tx, item.id, processingToken))) {
-        return {
-          owned: false as const,
-          tokens: [] as PushTokenRecord[],
-        }
-      }
-      if (admittedTokens.length === 0) {
-        return {
-          outcome: 'skipped' as const,
-          owned: true as const,
-          tokens: admittedTokens,
-        }
-      }
-
-      let outcome:
-        | {
-            outcome: 'sent'
-            tickets: ExpoTicket[]
-          }
-        | {
-            error: unknown
-            outcome: 'failed'
-          }
-      try {
-        if (deadline.signal.aborted) {
-          throw new ExpoPushTransientError('Expo push send admission deadline elapsed')
-        }
-        const client = createExpoPushClient({
-          accessToken: context.env.EXPO_PUSH_ACCESS_TOKEN,
-          ...context.pushClientOptions,
-          signal: deadline.signal,
-        })
-        outcome = {
-          outcome: 'sent',
-          tickets: await client.send(messagesForTokens(item, admittedTokens)),
-        }
-      } catch (error) {
-        outcome = { error, outcome: 'failed' }
-      }
-
-      if (!(await touchOutboxProcessing(tx, item.id, processingToken))) {
-        return {
-          owned: false as const,
-          tokens: [] as PushTokenRecord[],
-        }
-      }
-      return {
-        ...outcome,
-        owned: true as const,
-        tokens: admittedTokens,
-      }
-    }, {
-      timeout: timing.transactionTimeoutMs,
     })
+
+    if (!admittedTokens) return { owned: false as const, tokens: [] as PushTokenRecord[] }
+    if (admittedTokens.length === 0) {
+      return { outcome: 'skipped' as const, owned: true as const, tokens: admittedTokens }
+    }
+
+    const outcome = await sendToExpo(context, item, admittedTokens, deadline.signal)
+    if (!(await touchOutboxProcessing(context.prisma, item.id, processingToken))) {
+      return { owned: false as const, tokens: [] as PushTokenRecord[] }
+    }
+    return { ...outcome, owned: true as const, tokens: admittedTokens }
   } finally {
     deadline.dispose()
   }
 }
 
-function outboxSendFenceTiming(processingStaleMs: number, requestTimeoutMs: number) {
-  const safetyMs = Math.min(5_000, Math.max(1, Math.floor(requestTimeoutMs / 6)))
-  const transactionTimeoutMs = Math.min(
-    maximumPushSendFenceTransactionMs,
-    Math.max(1, processingStaleMs - safetyMs),
-  )
-  return {
-    providerDeadlineMs: Math.max(1, transactionTimeoutMs - safetyMs),
-    transactionTimeoutMs,
+async function sendToExpo(
+  context: PushServiceContext,
+  item: OutboxItem,
+  tokens: PushTokenRecord[],
+  signal: AbortSignal,
+): Promise<{ outcome: 'sent'; tickets: ExpoTicket[] } | { error: unknown; outcome: 'failed' }> {
+  try {
+    if (signal.aborted) {
+      throw new ExpoPushTransientError('Expo push send admission deadline elapsed')
+    }
+    const client = createExpoPushClient({
+      accessToken: context.env.EXPO_PUSH_ACCESS_TOKEN,
+      ...context.pushClientOptions,
+      signal,
+    })
+    return { outcome: 'sent', tickets: await client.send(messagesForTokens(item, tokens)) }
+  } catch (error) {
+    return { error, outcome: 'failed' }
   }
 }
 
