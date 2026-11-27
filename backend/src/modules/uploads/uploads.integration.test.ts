@@ -180,7 +180,23 @@ describe('avatar upload API integration', () => {
     await waitForDeletion(uploadedKey)
   })
 
-  test('rejects an image whose pixel count exceeds the decoding limit', async () => {
+  test('accepts a JPEG from a high-resolution camera mode and publishes it at most 512 px', async () => {
+    const session = await register('camera@example.com')
+    // 48 MP: above the PNG pixel limit, which must not apply to JPEG.
+    const photo = await sharp({
+      create: { width: 8000, height: 6000, channels: 3, background: '#3366cc' },
+    }).jpeg().toBuffer()
+
+    const ticket = await requestTicket(session.accessToken, photo, 'image/jpeg')
+    expect((await transfer(ticket, photo)).status).toBe(200)
+
+    const finalized = await finalize(session.accessToken, ticket.uploadId)
+    expect(finalized.status).toBe(200)
+    const served = Buffer.from(await (await app.request((await finalized.json()).avatar.downloadUrl)).arrayBuffer())
+    expect(await sharp(served).metadata()).toMatchObject({ format: 'jpeg', width: 512, height: 384 })
+  })
+
+  test('rejects a PNG whose pixel count exceeds the decoding limit', async () => {
     const session = await register('huge@example.com')
     const huge = await sharp({
       create: { width: 8000, height: 6000, channels: 3, background: '#ffffff' },

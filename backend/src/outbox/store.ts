@@ -210,7 +210,7 @@ export function countClaimableTasks(
 /** What is still waiting once a pass is over: the number to alert on when it climbs. */
 export async function summarizeBacklog(
   prisma: OutboxPrisma,
-  { now, types }: { now: Date; types: readonly string[] },
+  { leaseStaleMs, now, types }: { leaseStaleMs: number; now: Date; types: readonly string[] },
 ) {
   const [backlog, oldest, unhandled] = await Promise.all([
     countClaimableTasks(prisma, { now, types }),
@@ -220,9 +220,16 @@ export async function summarizeBacklog(
       select: { scheduledFor: true },
     }),
     // A type this deployment has no handler for: an API already enqueueing work that the runner
-    // shipping alongside it cannot do yet. Never claimed, so it waits for the rollforward.
+    // shipping alongside it cannot do yet, or a stale lease left by a runner of a type that is
+    // gone. Never claimed or recovered here, so it waits for a deployment that runs the type.
     prisma.taskOutbox.count({
-      where: { status: 'pending', scheduledFor: { lte: now }, type: { notIn: [...types] } },
+      where: {
+        type: { notIn: [...types] },
+        OR: [
+          { status: 'pending', scheduledFor: { lte: now } },
+          { status: 'processing', updatedAt: { lt: new Date(now.getTime() - leaseStaleMs) } },
+        ],
+      },
     }),
   ])
 
