@@ -20,6 +20,7 @@ import {
   defaultExpoPushRequestTimeoutMs,
   ExpoPushTransientError,
   isDeviceNotRegisteredError,
+  maxSendBatchSize,
   type ExpoPushClientOptions,
   type ExpoTicket,
 } from './expo-client'
@@ -50,7 +51,6 @@ const defaultReceiptCheckLimit = 300
 const defaultPushTokenMaxPerUser = 10
 const defaultSessionAbsoluteTtlDays = 90
 const defaultTerminalRedactionLimit = 100
-const expoSendBatchSize = 100
 
 type PushServiceContext = {
   env: AppEnv
@@ -1048,12 +1048,12 @@ async function processOutboxItem(
   let failedCount = 0
   const retryableTicketFailures: Array<{ message: string; token: PushTokenRecord }> = []
 
-  for (let index = 0; index < tokensToSend.length; index += expoSendBatchSize) {
+  for (let index = 0; index < tokensToSend.length; index += maxSendBatchSize) {
     if (signal?.aborted) {
       await releaseOutboxForShutdown(context.prisma, item, processingToken, now)
       return metrics
     }
-    const selectedBatchTokens = tokensToSend.slice(index, index + expoSendBatchSize)
+    const selectedBatchTokens = tokensToSend.slice(index, index + maxSendBatchSize)
     let admittedBatchTokens = selectedBatchTokens
 
     try {
