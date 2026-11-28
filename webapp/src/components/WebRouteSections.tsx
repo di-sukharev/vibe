@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 
+import { PageContainer, PageHeader } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia } from '@/components/ui/empty'
@@ -74,6 +75,42 @@ export function NotFoundSection({ destination }: { destination: HomeDestination 
         {authenticated ? 'Return to workspace' : 'Return to sign in'}
       </Button>
     </RouteStateCard>
+  )
+}
+
+export function RouteErrorSection() {
+  return (
+    <RouteStateCard
+      alert
+      description="Reload the page or go to the home page."
+      icon={Alert02Icon}
+      title="Something went wrong"
+    >
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button onClick={() => window.location.reload()} type="button">
+          Reload page
+        </Button>
+        <Button nativeButton={false} render={<Link to="/" />} variant="outline">
+          Go to home page
+        </Button>
+      </div>
+    </RouteStateCard>
+  )
+}
+
+export function WorkspacePageErrorSection() {
+  return (
+    <PageContainer>
+      <PageHeader
+        actions={
+          <Button onClick={() => window.location.reload()} type="button">
+            Reload page
+          </Button>
+        }
+        description="Reload the page or choose another section in the menu."
+        title="This page could not be shown"
+      />
+    </PageContainer>
   )
 }
 

@@ -1,3 +1,6 @@
+/* THEME_FONT_IMPORT_START */
+@import "@fontsource-variable/figtree";
+/* THEME_FONT_IMPORT_END */
 @import "tailwindcss";
 @import "tw-animate-css";
 /* ejected from shadcn@4.22.1 */
@@ -639,10 +642,6 @@
   }
 }
 
-/* THEME_FONT_IMPORT_START */
-@import "@fontsource-variable/figtree";
-/* THEME_FONT_IMPORT_END */
-
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -774,10 +773,6 @@
   html {
     @apply font-sans;
     }
-}
-
-#root {
-  isolation: isolate;
 }
 
 @media (prefers-reduced-motion: reduce) {

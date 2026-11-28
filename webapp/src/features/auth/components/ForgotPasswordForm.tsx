@@ -50,6 +50,7 @@ export function ForgotPasswordForm() {
   return (
     <form
       className="flex flex-col gap-6"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault()
         void form.handleSubmit()

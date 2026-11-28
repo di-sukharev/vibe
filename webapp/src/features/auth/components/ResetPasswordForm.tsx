@@ -72,6 +72,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
   return (
     <form
       className="flex flex-col gap-6"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault()
         void form.handleSubmit()
