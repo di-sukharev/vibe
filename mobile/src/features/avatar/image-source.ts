@@ -57,7 +57,7 @@ export function avatarCacheKey(avatar: Pick<Avatar, 'byteSize' | 'updatedAt'>) {
  * with the filesystem driver it is served by the API, which sets `Cross-Origin-Resource-Policy:
  * same-origin` - so a plain `<img src>` load is blocked and the avatar silently stays as
  * initials. Giving the source headers makes `expo-image` load it with `fetch` instead, and a
- * CORS request is not subject to that rule. It is the same reason `webapp` renders an object URL
+ * CORS request is not subject to that rule. It is the same reason `webapp` renders a data URL
  * rather than pointing an `<img>` at the signed URL, and it keeps the two storage drivers
  * behaving identically in a browser instead of only S3 working.
  *
