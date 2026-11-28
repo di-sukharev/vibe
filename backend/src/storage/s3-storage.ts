@@ -158,7 +158,7 @@ export class S3PrivateStorage implements PrivateStorage {
 
   async putObject(key: string, body: Uint8Array, contentType: string): Promise<PutObjectResult> {
     try {
-      const response = await this.s3.send(
+      await this.s3.send(
         new PutObjectCommand({
           Bucket: this.config.bucket,
           Key: assertSafeObjectKey(key),
@@ -168,7 +168,7 @@ export class S3PrivateStorage implements PrivateStorage {
         }),
       )
 
-      return { stored: true, ...(response.ETag ? { etag: response.ETag } : {}) }
+      return { stored: true }
     } catch (error) {
       if (isExistingObject(error)) return { stored: false }
       throw error

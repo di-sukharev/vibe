@@ -182,7 +182,7 @@ describe('avatar upload API integration', () => {
 
   test('accepts a JPEG from a high-resolution camera mode and publishes it at most 512 px', async () => {
     const session = await register('camera@example.com')
-    // 48 MP: above the PNG pixel limit, which must not apply to JPEG.
+    // 48 MP baseline, as phone cameras write: above the full-decode limit, which must not apply.
     const photo = await sharp({
       create: { width: 8000, height: 6000, channels: 3, background: '#3366cc' },
     }).jpeg().toBuffer()
@@ -196,13 +196,16 @@ describe('avatar upload API integration', () => {
     expect(await sharp(served).metadata()).toMatchObject({ format: 'jpeg', width: 512, height: 384 })
   })
 
-  test('rejects a PNG whose pixel count exceeds the decoding limit', async () => {
-    const session = await register('huge@example.com')
-    const huge = await sharp({
-      create: { width: 8000, height: 6000, channels: 3, background: '#ffffff' },
-    }).png().toBuffer()
+  test.each([
+    ['PNG', 'image/png', 'png'],
+    ['progressive JPEG', 'image/jpeg', 'progressive-jpeg'],
+  ] as const)('rejects a %s whose pixel count exceeds the full-decode limit', async (_, contentType, encoding) => {
+    const session = await register(`huge-${encoding}@example.com`)
+    // 48 MP. Both encodings make the decoder hold the whole canvas, however small the output.
+    const canvas = sharp({ create: { width: 8000, height: 6000, channels: 3, background: '#ffffff' } })
+    const huge = await (encoding === 'png' ? canvas.png() : canvas.jpeg({ progressive: true })).toBuffer()
 
-    const ticket = await requestTicket(session.accessToken, huge, 'image/png')
+    const ticket = await requestTicket(session.accessToken, huge, contentType)
     expect((await transfer(ticket, huge)).status).toBe(200)
 
     const finalized = await finalize(session.accessToken, ticket.uploadId)
@@ -402,19 +405,25 @@ describe('avatar upload API integration', () => {
     await waitForDeletion(firstKey)
   })
 
-  test('re-encodes and stores an upload once when finalize calls arrive in parallel', async () => {
+  test('keeps one stored copy when finalize calls arrive in parallel in two API processes', async () => {
     const session = await register('parallel@example.com')
     const ticket = await requestTicket(session.accessToken, pngFixture, 'image/png')
     const { objectKey: uploadedKey } = await prisma.userAvatar.findUniqueOrThrow({
       where: { id: ticket.uploadId },
     })
     await transfer(ticket, pngFixture)
+    const peer = createApp({ env, prisma, privateStorage: { storage, httpRoutes: null } })
 
     const responses = await Promise.all(
-      Array.from({ length: 5 }, () => finalize(session.accessToken, ticket.uploadId)),
+      Array.from({ length: 6 }, (_, index) =>
+        (index % 2 === 0 ? app : peer).request(`/api/uploads/avatar/${ticket.uploadId}/finalize`, {
+          method: 'POST',
+          headers: authenticated(session.accessToken),
+        }),
+      ),
     )
 
-    expect(responses.map((response) => response.status).sort()).toEqual([200, 404, 404, 404, 404])
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 404, 404, 404, 404, 404])
     await waitForDeletion(uploadedKey)
     const ready = await prisma.userAvatar.findFirstOrThrow({ where: { state: 'ready' } })
     const stored = await Array.fromAsync(
