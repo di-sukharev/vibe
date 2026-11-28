@@ -82,8 +82,7 @@ model AppStoreTransaction {
 
 model AppStoreWebhook {
   id                    String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  notificationUuid      String?   @unique @map("notification_uuid")
-  signedPayloadHash     String    @unique @map("signed_payload_hash")
+  notificationUuid      String    @unique @map("notification_uuid")
   notificationType      String?   @map("notification_type")
   subtype               String?
   environment           String?
@@ -95,9 +94,6 @@ model AppStoreWebhook {
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
 
-  @@index([originalTransactionId], map: "app_store_webhooks_original_transaction_id_idx")
-  @@index([processedAt], map: "app_store_webhooks_processed_at_idx")
-  @@index([processedAt, claimedAt], map: "app_store_webhooks_claim_lease_idx")
   @@map("app_store_webhooks")
 }
 

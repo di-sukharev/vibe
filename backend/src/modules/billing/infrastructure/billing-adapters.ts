@@ -1,6 +1,6 @@
 import { AutoRenewStatus, OfferType, Status, Type } from '@apple/app-store-server-library'
 import type { AppStoreSubscriptionStatus } from '../domain/provider-values'
-import { requireAppStoreSignedDate } from '../domain/purchase-policy'
+import { requireAppStoreNotificationUuid, requireAppStoreSignedDate } from '../domain/purchase-policy'
 
 import type { AppEnv } from '../../../env'
 import type { DbClient } from '../../../db'
@@ -41,7 +41,7 @@ export function createBillingDependencies(input: {
           notificationType: notification.notificationType
             ? String(notification.notificationType)
             : null,
-          notificationUuid: notification.notificationUUID ?? null,
+          notificationUuid: requireAppStoreNotificationUuid(notification.notificationUUID),
           signedRenewalInfo: notification.data?.signedRenewalInfo,
           signedTransactionInfo: notification.data?.signedTransactionInfo,
           status: subscriptionStatus(notification.data?.status),

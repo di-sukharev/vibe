@@ -75,8 +75,7 @@ CREATE TABLE "app_store_transactions" (
 -- CreateTable
 CREATE TABLE "app_store_webhooks" (
     "id" UUID NOT NULL DEFAULT uuidv7(),
-    "notification_uuid" TEXT,
-    "signed_payload_hash" TEXT NOT NULL,
+    "notification_uuid" TEXT NOT NULL,
     "notification_type" TEXT,
     "subtype" TEXT,
     "environment" TEXT,
@@ -227,18 +226,6 @@ CREATE INDEX "app_store_transactions_state_idx" ON "app_store_transactions"("sta
 
 -- CreateIndex
 CREATE UNIQUE INDEX "app_store_webhooks_notification_uuid_key" ON "app_store_webhooks"("notification_uuid");
-
--- CreateIndex
-CREATE UNIQUE INDEX "app_store_webhooks_signed_payload_hash_key" ON "app_store_webhooks"("signed_payload_hash");
-
--- CreateIndex
-CREATE INDEX "app_store_webhooks_original_transaction_id_idx" ON "app_store_webhooks"("original_transaction_id");
-
--- CreateIndex
-CREATE INDEX "app_store_webhooks_processed_at_idx" ON "app_store_webhooks"("processed_at");
-
--- CreateIndex
-CREATE INDEX "app_store_webhooks_claim_lease_idx" ON "app_store_webhooks"("processed_at", "claimed_at");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "google_play_subscription_purchases_purchase_token_hash_key" ON "google_play_subscription_purchases"("purchase_token_hash");

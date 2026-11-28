@@ -300,7 +300,6 @@ export class BillingService {
 
     const webhook = await this.dependencies.repository.claimAppStoreWebhook({
       details,
-      signedPayload,
       verifiedTransaction,
     })
     if (webhook.status === 'processed') return { duplicate: true, subscription: null }

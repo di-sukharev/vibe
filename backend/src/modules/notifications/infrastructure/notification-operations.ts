@@ -703,7 +703,7 @@ export async function processPushOutbox(
       if (options.signal?.aborted || Date.now() - startedAt >= maxRuntimeMs) break
       mergeOutboxMetrics(
         metrics,
-        await processOutboxItem(context, item, now, processingStaleMs, options.signal),
+        await processOutboxItem(context, item, now, options.signal),
       )
     }
   }
@@ -954,7 +954,6 @@ async function processOutboxItem(
   context: PushServiceContext,
   item: OutboxItem,
   now: Date,
-  processingStaleMs: number,
   signal?: AbortSignal,
 ): Promise<ProcessPushOutboxMetrics> {
   const processingToken = await claimPushOutboxItemForProcessing(context.prisma, item.id, now)
@@ -1068,7 +1067,6 @@ async function processOutboxItem(
         item,
         processingToken,
         selectedBatchTokens,
-        processingStaleMs,
         signal,
       )
       if (!admission.owned) {
@@ -1223,88 +1221,73 @@ async function sendAuthorizedPushBatch(
   item: OutboxItem,
   processingToken: string,
   selectedTokens: PushTokenRecord[],
-  processingStaleMs: number,
   signal?: AbortSignal,
 ) {
-  const requestTimeoutMs =
-    context.pushClientOptions?.requestTimeoutMs ?? defaultExpoPushRequestTimeoutMs
-  // The admission touch renews the outbox lease. The send must end before that lease goes stale,
-  // or another worker could requeue the item and send it a second time.
-  const safetyMs = Math.min(5_000, Math.max(1, Math.floor(requestTimeoutMs / 6)))
-  const deadline = createSendDeadlineSignal(
-    [signal, context.pushClientOptions?.signal],
-    processingStaleMs - safetyMs,
-  )
+  // Admission is short and commits before the send. A logout or token change that commits
+  // after admission does not wait for the provider; a push admitted before it can still arrive.
+  const admittedTokens = await context.prisma.$transaction(async (tx) => {
+    await acquirePushTokenUserLock(tx, item.userId)
+    for (const expoPushToken of sortedUnique(
+      selectedTokens.map((token) => token.expoPushToken),
+    )) {
+      await acquirePushTokenValueLock(tx, expoPushToken)
+    }
+    for (const installationId of sortedUnique(
+      selectedTokens
+        .map((token) => token.installationId)
+        .filter((id): id is string => id !== null),
+    )) {
+      await acquirePushInstallationLock(tx, installationId)
+    }
 
-  try {
-    // Admission is short and commits before the send. A logout or token change that commits
-    // after admission does not wait for the provider; a push admitted before it can still arrive.
-    const admittedTokens = await context.prisma.$transaction(async (tx) => {
-      await acquirePushTokenUserLock(tx, item.userId)
-      for (const expoPushToken of sortedUnique(
-        selectedTokens.map((token) => token.expoPushToken),
-      )) {
-        await acquirePushTokenValueLock(tx, expoPushToken)
-      }
-      for (const installationId of sortedUnique(
-        selectedTokens
-          .map((token) => token.installationId)
-          .filter((id): id is string => id !== null),
-      )) {
-        await acquirePushInstallationLock(tx, installationId)
-      }
-
-      const activeSessionIds = await findActivePushRegistrationSessionIds(
-        tx,
-        item.userId,
-        new Date(),
-        context.env.SESSION_ABSOLUTE_TTL_DAYS,
-      )
-      const currentTokens = await tx.pushToken.findMany({
-        where: {
-          ...activePushTokenWhere(item.userId, activeSessionIds),
-          id: { in: selectedTokens.map((token) => token.id) },
-        },
-        select: {
-          expoPushToken: true,
-          id: true,
-          installation: { select: { generation: true } },
-          installationId: true,
-          registrationSessionId: true,
-        },
-      })
-      const currentTokensById = new Map(currentTokens.map((token) => [token.id, {
-        expoPushToken: token.expoPushToken,
-        id: token.id,
-        installationGeneration: token.installation?.generation ?? null,
-        installationId: token.installationId,
-        registrationSessionId: token.registrationSessionId,
-      }]))
-
-      if (!(await touchOutboxProcessing(tx, item.id, processingToken))) return null
-      return selectedTokens.filter((selectedToken) => {
-        const currentToken = currentTokensById.get(selectedToken.id)
-        return (
-          currentToken?.expoPushToken === selectedToken.expoPushToken &&
-          currentToken.installationId === selectedToken.installationId &&
-          currentToken.installationGeneration === selectedToken.installationGeneration &&
-          currentToken.registrationSessionId === selectedToken.registrationSessionId
-        )
-      })
+    const activeSessionIds = await findActivePushRegistrationSessionIds(
+      tx,
+      item.userId,
+      new Date(),
+      context.env.SESSION_ABSOLUTE_TTL_DAYS,
+    )
+    const currentTokens = await tx.pushToken.findMany({
+      where: {
+        ...activePushTokenWhere(item.userId, activeSessionIds),
+        id: { in: selectedTokens.map((token) => token.id) },
+      },
+      select: {
+        expoPushToken: true,
+        id: true,
+        installation: { select: { generation: true } },
+        installationId: true,
+        registrationSessionId: true,
+      },
     })
+    const currentTokensById = new Map(currentTokens.map((token) => [token.id, {
+      expoPushToken: token.expoPushToken,
+      id: token.id,
+      installationGeneration: token.installation?.generation ?? null,
+      installationId: token.installationId,
+      registrationSessionId: token.registrationSessionId,
+    }]))
 
-    if (!admittedTokens) return { owned: false as const, tokens: [] as PushTokenRecord[] }
-    if (admittedTokens.length === 0) {
-      return { outcome: 'skipped' as const, owned: true as const, tokens: admittedTokens }
-    }
+    if (!(await touchOutboxProcessing(tx, item.id, processingToken))) return null
+    return selectedTokens.filter((selectedToken) => {
+      const currentToken = currentTokensById.get(selectedToken.id)
+      return (
+        currentToken?.expoPushToken === selectedToken.expoPushToken &&
+        currentToken.installationId === selectedToken.installationId &&
+        currentToken.installationGeneration === selectedToken.installationGeneration &&
+        currentToken.registrationSessionId === selectedToken.registrationSessionId
+      )
+    })
+  })
 
-    const outcome = await sendToExpo(context, item, admittedTokens, deadline.signal)
-    if (!(await touchOutboxProcessing(context.prisma, item.id, processingToken))) {
-      return { owned: false as const, tokens: [] as PushTokenRecord[] }
-    }
-    return { ...outcome, owned: true as const, tokens: admittedTokens }
-  } finally {
-    deadline.dispose()
+  if (!admittedTokens) return { owned: false as const, tokens: [] as PushTokenRecord[] }
+  if (admittedTokens.length === 0) {
+    return { outcome: 'skipped' as const, owned: true as const, tokens: admittedTokens }
+  }
+
+  return {
+    ...(await sendToExpo(context, item, admittedTokens, signal)),
+    owned: true as const,
+    tokens: admittedTokens,
   }
 }
 
@@ -1312,42 +1295,17 @@ async function sendToExpo(
   context: PushServiceContext,
   item: OutboxItem,
   tokens: PushTokenRecord[],
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<{ outcome: 'sent'; tickets: ExpoTicket[] } | { error: unknown; outcome: 'failed' }> {
   try {
-    if (signal.aborted) {
-      throw new ExpoPushTransientError('Expo push send admission deadline elapsed')
-    }
     const client = createExpoPushClient({
       accessToken: context.env.EXPO_PUSH_ACCESS_TOKEN,
       ...context.pushClientOptions,
-      signal,
+      signal: signal ?? context.pushClientOptions?.signal,
     })
     return { outcome: 'sent', tickets: await client.send(messagesForTokens(item, tokens)) }
   } catch (error) {
     return { error, outcome: 'failed' }
-  }
-}
-
-function createSendDeadlineSignal(
-  signals: Array<AbortSignal | undefined>,
-  timeoutMs: number,
-) {
-  const controller = new AbortController()
-  const abort = () => controller.abort()
-  const sources = signals.filter((signal): signal is AbortSignal => Boolean(signal))
-  for (const source of sources) {
-    if (source.aborted) abort()
-    else source.addEventListener('abort', abort, { once: true })
-  }
-  const timeout = setTimeout(abort, timeoutMs)
-
-  return {
-    dispose() {
-      clearTimeout(timeout)
-      for (const source of sources) source.removeEventListener('abort', abort)
-    },
-    signal: controller.signal,
   }
 }
 

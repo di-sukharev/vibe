@@ -68,17 +68,15 @@ export async function getSubscriptionSnapshot(db: DbClient, userId: string): Pro
 
 /**
  * Apple re-signs a notification when it retries one, so a delivery is the same notification as an
- * earlier one when its UUID matches. The payload hash only identifies a payload without a UUID.
+ * earlier one when its UUID matches.
  */
 export async function claimAppStoreWebhook(
   db: DbClient,
   input: {
     details: AppStoreNotificationDetails
-    signedPayload: string
     verifiedTransaction: VerifiedAppStoreTransaction | null
   },
 ): Promise<AppStoreWebhookClaim> {
-  const signedPayloadHash = hashToken(input.signedPayload)
   const claimToken = randomUUID()
   const claimedAt = new Date()
   const transaction = input.verifiedTransaction?.payload ?? null
@@ -92,7 +90,7 @@ export async function claimAppStoreWebhook(
   }
   try {
     const webhook = await db.appStoreWebhook.create({
-      data: { ...verifiedData, claimToken, claimedAt, signedPayloadHash },
+      data: { ...verifiedData, claimToken, claimedAt },
     })
     return { status: 'claimed', claimToken, id: webhook.id }
   } catch (error) {
@@ -100,9 +98,7 @@ export async function claimAppStoreWebhook(
   }
 
   const webhook = await db.appStoreWebhook.findUnique({
-    where: input.details.notificationUuid
-      ? { notificationUuid: input.details.notificationUuid }
-      : { signedPayloadHash },
+    where: { notificationUuid: input.details.notificationUuid },
     select: { id: true, processedAt: true },
   })
   if (!webhook) {
@@ -117,10 +113,7 @@ export async function claimAppStoreWebhook(
     where: {
       id: webhook.id,
       processedAt: null,
-      OR: [
-        { claimedAt: null },
-        { claimedAt: { lt: new Date(claimedAt.getTime() - APP_STORE_WEBHOOK_CLAIM_LEASE_MS) } },
-      ],
+      claimedAt: { lt: new Date(claimedAt.getTime() - APP_STORE_WEBHOOK_CLAIM_LEASE_MS) },
     },
     data: { claimToken, claimedAt },
   })

@@ -18,7 +18,7 @@ export type AppStoreNotificationDetails = {
   signedDate: number
   environment: string | null
   notificationType: string | null
-  notificationUuid: string | null
+  notificationUuid: string
   signedRenewalInfo?: string
   signedTransactionInfo?: string
   status?: AppStoreSubscriptionStatus
@@ -112,7 +112,6 @@ export type BillingRepository = {
   }): Promise<GooglePlayVerificationRevision>
   claimAppStoreWebhook(input: {
     details: AppStoreNotificationDetails
-    signedPayload: string
     verifiedTransaction: VerifiedAppStoreTransaction | null
   }): Promise<AppStoreWebhookClaim>
   findOwnedAppStoreOriginalTransactionIds(input: {

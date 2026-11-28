@@ -765,6 +765,20 @@ describe('iap API integration', () => {
     expect(await prisma.appStoreWebhook.count()).toBe(0)
   })
 
+  test('rejects an App Store webhook without a notification UUID without writes', async () => {
+    const session = await registerAndAuthorize('apple-missing-uuid@example.com')
+    verifier.setTransaction('missing-uuid-active', activeTransaction(session.user.id))
+    verifier.setNotification('missing-uuid-notification', {
+      notificationType: 'DID_RENEW',
+      data: { signedTransactionInfo: 'missing-uuid-active', status: Status.ACTIVE },
+    })
+
+    expect((await webhook('missing-uuid-notification')).status).toBe(400)
+    expect(await prisma.appStoreTransaction.count()).toBe(0)
+    expect(await prisma.subscriptionEntitlement.count()).toBe(0)
+    expect(await prisma.appStoreWebhook.count()).toBe(0)
+  })
+
   test('reconciles expired App Store status to an inactive entitlement', async () => {
     const session = await registerAndAuthorize('expired@example.com')
     await linkOriginalActiveChain(session)
@@ -908,7 +922,6 @@ describe('iap API integration', () => {
         claimToken: '00000000-0000-4000-8000-000000000001',
         claimedAt: new Date(),
         notificationUuid: 'notification-concurrent-1',
-        signedPayloadHash: 'hash-of-another-signature',
       },
     })
     const deliver = () => app.request('/api/webhooks/app-store', {

@@ -24,6 +24,13 @@ export function requireAppStoreSignedDate(value: number | null | undefined): num
   return value
 }
 
+export function requireAppStoreNotificationUuid(value: string | undefined): string {
+  if (!value) {
+    throw new BillingFailure('IAP_INVALID_TRANSACTION', 'App Store notification is missing its UUID')
+  }
+  return value
+}
+
 function policyEnvironment(value: string | null | undefined) {
   return value?.toLowerCase() === 'production' ? 'production' : 'sandbox'
 }

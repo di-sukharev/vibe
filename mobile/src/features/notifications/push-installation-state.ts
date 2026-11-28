@@ -1,3 +1,5 @@
+import { randomUUID } from 'expo-crypto';
+
 export const maxPushInstallationGeneration = 2_147_483_647;
 
 export type PushInstallationMutation = {
@@ -43,8 +45,6 @@ export function parsePushInstallationRegistration(
 
 export function nextPushInstallationRegistration(
   current: PushInstallationRegistration | null,
-  createInstallationId: () => string,
-  createInstallationSecret: () => string,
 ): PushInstallationRegistration {
   const generation = (current?.generation ?? 0) + 1;
   if (generation > maxPushInstallationGeneration) {
@@ -52,8 +52,8 @@ export function nextPushInstallationRegistration(
   }
   return {
     generation,
-    installationId: current?.installationId ?? createInstallationId(),
-    installationSecret: current?.installationSecret ?? createInstallationSecret(),
+    installationId: current?.installationId ?? randomUUID(),
+    installationSecret: current?.installationSecret ?? randomUUID(),
     registeredUserId: current?.registeredUserId ?? null,
   };
 }
