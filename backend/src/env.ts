@@ -191,13 +191,6 @@ function withTrustedProxy(
   { TRUST_PROXY, TRUSTED_PROXY_CLIENT_IP_HEADER, TRUSTED_PROXY_CLIENT_IP_POSITION, ...env }: EnvFields,
   ctx: z.RefinementCtx,
 ) {
-  if (TRUSTED_PROXY_CLIENT_IP_POSITION && !TRUSTED_PROXY_CLIENT_IP_HEADER) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['TRUSTED_PROXY_CLIENT_IP_POSITION'],
-      message: 'TRUSTED_PROXY_CLIENT_IP_POSITION requires TRUSTED_PROXY_CLIENT_IP_HEADER',
-    })
-  }
   if (!TRUST_PROXY) return { ...env, TRUSTED_PROXY: null }
   if (TRUSTED_PROXY_CLIENT_IP_HEADER && TRUSTED_PROXY_CLIENT_IP_POSITION) {
     return {

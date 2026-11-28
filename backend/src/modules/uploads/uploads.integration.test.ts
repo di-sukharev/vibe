@@ -405,19 +405,25 @@ describe('avatar upload API integration', () => {
     await waitForDeletion(firstKey)
   })
 
-  test('re-encodes and stores an upload once when finalize calls arrive in parallel', async () => {
+  test('keeps one stored copy when finalize calls arrive in parallel in two API processes', async () => {
     const session = await register('parallel@example.com')
     const ticket = await requestTicket(session.accessToken, pngFixture, 'image/png')
     const { objectKey: uploadedKey } = await prisma.userAvatar.findUniqueOrThrow({
       where: { id: ticket.uploadId },
     })
     await transfer(ticket, pngFixture)
+    const peer = createApp({ env, prisma, privateStorage: { storage, httpRoutes: null } })
 
     const responses = await Promise.all(
-      Array.from({ length: 5 }, () => finalize(session.accessToken, ticket.uploadId)),
+      Array.from({ length: 6 }, (_, index) =>
+        (index % 2 === 0 ? app : peer).request(`/api/uploads/avatar/${ticket.uploadId}/finalize`, {
+          method: 'POST',
+          headers: authenticated(session.accessToken),
+        }),
+      ),
     )
 
-    expect(responses.map((response) => response.status).sort()).toEqual([200, 404, 404, 404, 404])
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 404, 404, 404, 404, 404])
     await waitForDeletion(uploadedKey)
     const ready = await prisma.userAvatar.findFirstOrThrow({ where: { state: 'ready' } })
     const stored = await Array.fromAsync(

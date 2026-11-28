@@ -125,10 +125,13 @@ export class AvatarsService {
         objectKey,
         byteSize: avatar.byteLength,
       })
-      // A finalize in another API process won the race and already published it. Reporting "not
-      // found" matches what a second finalize gets sequentially, and avoids the alternative:
-      // deleting the avatar that just succeeded.
-      if (!promoted) throw new UploadsFailure('not_found', 'Upload not found')
+      // A finalize in another API process won the race and published its own copy. This copy has
+      // its own key, so deleting it cannot touch the published avatar. Reporting "not found"
+      // matches what a second finalize gets sequentially.
+      if (!promoted) {
+        await this.dependencies.storage.deleteObject(objectKey)
+        throw new UploadsFailure('not_found', 'Upload not found')
+      }
 
       return { avatar: await this.avatarDto(promoted) }
     } finally {

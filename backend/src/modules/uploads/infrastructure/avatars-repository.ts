@@ -83,9 +83,9 @@ export function createPrismaAvatarsRepository(db: DbClient, clock = () => new Da
       return db.$transaction(async (tx) => {
         await acquireUserAvatarMutationLock(tx, userId)
 
-        // Re-read inside the lock. The caller checked this row was pending before verifying the
-        // stored bytes, which takes two storage round trips - long enough for a concurrent
-        // finalize of the same upload to have already promoted it.
+        // Re-read inside the lock. The caller checked this row was pending before it verified and
+        // re-encoded the stored bytes - long enough for a concurrent finalize of the same upload
+        // to have already promoted it.
         const pending = await tx.userAvatar.findFirst({
           where: { id: uploadId, userId, state: 'pending' },
         })

@@ -52,7 +52,7 @@ export type CreateDownloadUrlInput = {
   expiresInSeconds?: number
 }
 
-export type PutObjectResult = { stored: true; etag?: string } | { stored: false }
+export type PutObjectResult = { stored: boolean }
 
 export type ReadRangeInput = {
   /** Inclusive first byte. */

@@ -30,7 +30,7 @@ Add a handler to `taskHandlers`. Load its implementation inside `run`. Enqueue t
 
 If a provider call succeeds but the worker stops before recording success, the task can run again. Reuse provider idempotency keys when supported. Otherwise, design the task so another run does not repeat a harmful action. The outbox's `dedupeKey` prevents duplicate task rows, not repeated provider calls.
 
-Validate the JSON payload. Make repeated execution harmless. Pass `signal` to provider calls and keep their deadlines below the stale-lease timeout. Throw `TerminalTaskError` only when retry cannot help. Compensate before a terminal failure and on the final attempt.
+Validate the JSON payload. Make repeated execution harmless. Pass `signal` to provider calls and keep their deadlines below the stale-lease timeout. Throw `TerminalTaskError` only when retry cannot help. Compensate before a terminal failure and on the final attempt. If the process stops during the final attempt, a later pass marks the task `failed` without running the handler again, so the compensation does not run.
 
 Handlers use five attempts by default. Set `maxAttempts` to a number for another limit or to `null` to retry transient failures until success. Object deletion uses `null`: the task is its only remaining cleanup record. Invalid payloads still fail immediately. Monitor its backlog during storage outages.
 
