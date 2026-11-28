@@ -204,9 +204,10 @@ function cleanUp() {
 }
 
 // The resource names carry this run's PID, so no later run can find what an interrupted one
-// leaves behind. Ctrl+C or a kill must clean up here, before the process exits.
+// leaves behind. Ctrl+C or a kill must clean up here, before the process exits. Keep the listener
+// after the first signal, because each `bun run` wrapper sends the signal again.
 for (const [signal, exitCode] of [['SIGINT', 130], ['SIGTERM', 143]]) {
-  process.once(signal, () => {
+  process.on(signal, () => {
     cleanUp()
     process.exit(exitCode)
   })

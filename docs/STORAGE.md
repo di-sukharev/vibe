@@ -27,7 +27,7 @@ The backend creates an upload ticket for an exact size and content type. The cli
 
 Finalize checks the stored size and type. Then it decodes the upload and writes a re-encoded copy to a new key. The copy has no metadata, has the EXIF orientation applied, and is at most 512 px on each side. Finalize rejects a file that does not decode as the declared type, a PNG or progressive JPEG with more than 40 megapixels, or a baseline JPEG above the default sharp limit of about 268 megapixels. The avatar points to the copy, and the original upload is deleted. On a versioned bucket, the original stays as a noncurrent version with its metadata, so expire noncurrent versions of `avatars/` with a lifecycle rule. Keep ownership and permissions in PostgreSQL. Create keys on the server and keep personal data out of keys and metadata.
 
-Read private files through short-lived signed URLs. In the browser, fetch the file with CORS and display an object URL. A direct signed URL in `img src` conflicts with the filesystem driver's resource policy.
+Read private files through short-lived signed URLs. In the browser, fetch the file with CORS and display it as a data URL. A direct signed URL in `img src` conflicts with the filesystem driver's resource policy.
 
 Restrict stored and returned URL schemes explicitly. Use the shared upload schema; unrestricted URL validation can admit executable schemes.
 

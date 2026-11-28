@@ -1,5 +1,10 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import {
+  queryOptions,
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 
 import { sessionQueryKeys, useAuth } from '@/features/auth'
 import type { AuthenticatedTransport } from '@/platform/api'
@@ -17,6 +22,8 @@ function describeRejection(reason: 'type' | 'too-small' | 'too-large') {
 // the existing session cleanup remove it, instead of showing the next account the last one's photo.
 export const avatarQueryKeys = {
   current: () => [...sessionQueryKeys.all, 'avatar', 'current'] as const,
+  image: (updatedAt: string | undefined) =>
+    [...sessionQueryKeys.all, 'avatar', 'image', updatedAt] as const,
 }
 
 export function avatarQueryOptions(transport: AuthenticatedTransport) {
@@ -73,46 +80,41 @@ export function useDeleteAvatarMutation() {
 }
 
 /**
- * Turns a signed download URL into a blob URL for `<img>`.
+ * The current avatar as a data URL for `<img>`, or null while there is none to show. A failed
+ * download is a cosmetic failure: the fallback initials stay in place.
  *
  * Loading the image with `fetch` rather than pointing `<img src>` at the signed URL is what
  * keeps the two storage drivers behaving identically. `secureHeaders()` sets
  * `Cross-Origin-Resource-Policy: same-origin` on the API, which blocks a no-cors image load from
  * the web origin; a CORS-mode fetch is not subject to that rule, and an S3 endpoint answers the
  * same way. It also keeps a time-limited credential out of the DOM.
+ *
+ * The image is cached by `updatedAt`, not by the signed URL. Every avatar refetch signs a new
+ * URL, but the bytes change only with the avatar, so a refreshed URL neither downloads the image
+ * again nor shows the initials, and all callers share one download. A data URL needs no revoke,
+ * so callers can share the cached value.
  */
-export function useAvatarImage(downloadUrl: string | undefined) {
-  // Keyed by the URL it was loaded from, so a stale blob is filtered out on render rather than
-  // cleared with a synchronous setState in the effect body.
-  const [loaded, setLoaded] = useState<{ source: string; objectUrl: string } | null>(null)
+export function useAvatarImage() {
+  const avatar = useAvatarQuery().data?.avatar
 
-  useEffect(() => {
-    if (!downloadUrl) return
+  return (
+    useQuery({
+      queryKey: avatarQueryKeys.image(avatar?.updatedAt),
+      queryFn: avatar ? ({ signal }) => fetchAvatarImage(avatar.downloadUrl, signal) : skipToken,
+      staleTime: Infinity,
+    }).data ?? null
+  )
+}
 
-    let cancelled = false
-    let created: string | null = null
+async function fetchAvatarImage(downloadUrl: string, signal: AbortSignal) {
+  const response = await fetch(downloadUrl, { credentials: 'omit', mode: 'cors', signal })
+  if (!response.ok) throw new Error(`Avatar image request failed with HTTP ${response.status}`)
+  const image = await response.blob()
 
-    void (async () => {
-      try {
-        const response = await fetch(downloadUrl, { credentials: 'omit', mode: 'cors' })
-        if (!response.ok) return
-
-        created = URL.createObjectURL(await response.blob())
-        if (cancelled) {
-          URL.revokeObjectURL(created)
-          return
-        }
-        setLoaded({ source: downloadUrl, objectUrl: created })
-      } catch {
-        // A broken image is a cosmetic failure: the fallback initials stay in place.
-      }
-    })()
-
-    return () => {
-      cancelled = true
-      if (created) URL.revokeObjectURL(created)
-    }
-  }, [downloadUrl])
-
-  return downloadUrl && loaded?.source === downloadUrl ? loaded.objectUrl : null
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(image)
+  })
 }

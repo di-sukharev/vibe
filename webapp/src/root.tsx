@@ -3,7 +3,7 @@ import { ThemeProvider } from 'next-themes'
 import { useState, type ReactNode } from 'react'
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router'
 
-import { SessionLoadingSection } from '@/components/WebRouteSections'
+import { RouteErrorSection, SessionLoadingSection } from '@/components/WebRouteSections'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthProvider } from '@/features/auth'
 import './production.css'
@@ -30,6 +30,10 @@ export function Layout({ children }: { children: ReactNode }) {
 
 export function HydrateFallback() {
   return <SessionLoadingSection />
+}
+
+export function ErrorBoundary() {
+  return <RouteErrorSection />
 }
 
 export default function Root() {

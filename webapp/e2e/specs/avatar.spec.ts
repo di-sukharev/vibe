@@ -51,7 +51,8 @@ test('uploads an avatar, keeps it across a reload, and removes it', async ({
 })
 
 test('avatar query exposes loading, failure, and retry', async ({ page }) => {
-  await signUp(page, uniqueEmail('avatar-query'))
+  // The account menu requests the avatar as soon as the workspace opens, so the route is in place
+  // before sign-up lands there.
   let release = () => {}
   const pending = new Promise<void>((resolve) => { release = resolve })
   let fail = true
@@ -61,6 +62,7 @@ test('avatar query exposes loading, failure, and retry', async ({ page }) => {
     if (fail) return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Unavailable' } } })
     return route.continue()
   })
+  await signUp(page, uniqueEmail('avatar-query'))
   await page.getByTestId('nav-link-app-profile').click()
   await expect(page.getByTestId('avatar-loading')).toBeVisible()
   release()

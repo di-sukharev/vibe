@@ -43,6 +43,7 @@
     "dotenv": "^18.0.7",
     "google-auth-library": "^10.9.1",
     "hono": "^4.13.23",
+    "ipaddr.js": "2.5.0",
     "jose": "^6.2.12",
     "p-limit": "7.3.3",
     "prisma": "7.10.1",

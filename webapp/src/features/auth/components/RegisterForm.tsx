@@ -70,6 +70,7 @@ export function RegisterForm({ returnTo }: { returnTo?: string }) {
   return (
     <form
       className="flex flex-col gap-6"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault()
         void form.handleSubmit()
