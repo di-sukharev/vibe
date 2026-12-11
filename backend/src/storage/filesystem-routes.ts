@@ -95,7 +95,7 @@ async function handlePut(
     return c.json(storageErrorBody('Upload body length does not match the signed value'), 403)
   }
 
-  const result = await storage.putObjectOnce(
+  const result = await storage.putObject(
     claims.key,
     body,
     claims.contentType ?? 'application/octet-stream',

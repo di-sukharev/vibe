@@ -122,6 +122,22 @@ export function describeStorageContract(
       })
     })
 
+    test('stores a server-side write once and serves it', async () => {
+      await withSetup(async (setup) => {
+        const key = createStorageObjectKey({ namespace: 'contract' })
+
+        expect((await setup.storage.putObject(key, pngFixture, 'image/png')).stored).toBe(true)
+        expect((await setup.storage.putObject(key, pngFixture, 'image/png')).stored).toBe(false)
+
+        const head = await setup.storage.headObject(key)
+        expect(head?.contentLength).toBe(pngFixture.byteLength)
+        expect(head?.contentType).toBe('image/png')
+        const download = await setup.storage.createDownloadUrl({ key })
+        const response = await setup.request(download.url)
+        expect(Buffer.from(await response.arrayBuffer())).toEqual(pngFixture)
+      })
+    })
+
     test('refuses a write signed for a different key', async () => {
       await withSetup(async (setup) => {
         const upload = await setup.storage.createUploadUrl({

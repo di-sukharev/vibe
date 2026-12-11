@@ -79,13 +79,13 @@ export function createPrismaAvatarsRepository(db: DbClient, clock = () => new Da
       return row ? toAvatarRecord(row) : null
     },
 
-    async promoteToReady({ userId, uploadId, readyAt }) {
+    async promoteToReady({ userId, uploadId, readyAt, objectKey, byteSize }) {
       return db.$transaction(async (tx) => {
         await acquireUserAvatarMutationLock(tx, userId)
 
-        // Re-read inside the lock. The caller checked this row was pending before verifying the
-        // stored bytes, which takes two storage round trips - long enough for a concurrent
-        // finalize of the same upload to have already promoted it.
+        // Re-read inside the lock. The caller checked this row was pending before it verified and
+        // re-encoded the stored bytes - long enough for a concurrent finalize of the same upload
+        // to have already promoted it.
         const pending = await tx.userAvatar.findFirst({
           where: { id: uploadId, userId, state: 'pending' },
         })
@@ -103,9 +103,11 @@ export function createPrismaAvatarsRepository(db: DbClient, clock = () => new Da
           await tx.userAvatar.delete({ where: { id: previous.id } })
         }
 
+        // The deletion tasks also sweep a late write through the still-valid upload URL.
+        await queueDeletion(tx, pending)
         const avatar = await tx.userAvatar.update({
           where: { id: uploadId },
-          data: { state: 'ready', readyAt },
+          data: { state: 'ready', readyAt, objectKey, byteSize },
         })
 
         return toAvatarRecord(avatar)

@@ -15,6 +15,7 @@ import type {
   PresignedDownload,
   PresignedUpload,
   PrivateStorage,
+  PutObjectResult,
   ReadRangeInput,
   StorageObjectHead,
 } from './port'
@@ -155,6 +156,25 @@ export class S3PrivateStorage implements PrivateStorage {
     }
   }
 
+  async putObject(key: string, body: Uint8Array, contentType: string): Promise<PutObjectResult> {
+    try {
+      await this.s3.send(
+        new PutObjectCommand({
+          Bucket: this.config.bucket,
+          Key: assertSafeObjectKey(key),
+          Body: body,
+          ContentType: assertContentType(contentType),
+          IfNoneMatch: '*',
+        }),
+      )
+
+      return { stored: true }
+    } catch (error) {
+      if (isExistingObject(error)) return { stored: false }
+      throw error
+    }
+  }
+
   async deleteObject(key: string, options: { signal?: AbortSignal } = {}) {
     await this.s3.send(
       new DeleteObjectCommand({ Bucket: this.config.bucket, Key: assertSafeObjectKey(key) }),
@@ -176,4 +196,12 @@ function isMissingObject(error: unknown) {
     candidate.name === 'NoSuchKey' ||
     candidate.$metadata?.httpStatusCode === 404
   )
+}
+
+/** `If-None-Match: *` on a stored key fails with 412, under the name `PreconditionFailed`. */
+function isExistingObject(error: unknown) {
+  if (typeof error !== 'object' || error === null) return false
+
+  const candidate = error as { name?: string; $metadata?: { httpStatusCode?: number } }
+  return candidate.name === 'PreconditionFailed' || candidate.$metadata?.httpStatusCode === 412
 }

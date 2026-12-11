@@ -2,7 +2,6 @@ import {
   avatarContentTypeSchema,
   AVATAR_MAX_BYTES,
   AVATAR_MIN_BYTES,
-  type AvatarContentType,
   type UploadTicket,
 } from '@web-app-demo/contracts'
 
@@ -24,28 +23,10 @@ export class AvatarUploadError extends Error {
   }
 }
 
-/**
- * Browsers disagree about HEIC: Safari may report `image/heif`, and some report nothing at all
- * for a file picked from a phone. Falling back to the extension keeps a legitimate photo
- * uploadable, while anything still unrecognised is refused before a ticket is requested.
- */
-export function resolveAvatarContentType(file: File): AvatarContentType | null {
-  const declared = avatarContentTypeSchema.safeParse(file.type.toLowerCase())
-  if (declared.success) return declared.data
-
-  const extension = file.name.toLowerCase().split('.').pop()
-  if (extension === 'jpg' || extension === 'jpeg') return 'image/jpeg'
-  if (extension === 'png') return 'image/png'
-  if (extension === 'heic') return 'image/heic'
-  if (extension === 'heif') return 'image/heif'
-
-  return null
-}
-
 export function describeAvatarFile(file: File) {
-  const contentType = resolveAvatarContentType(file)
+  const contentType = avatarContentTypeSchema.safeParse(file.type)
 
-  if (!contentType) {
+  if (!contentType.success) {
     return { ok: false as const, reason: 'type' as const }
   }
   if (file.size < AVATAR_MIN_BYTES) {
@@ -55,7 +36,7 @@ export function describeAvatarFile(file: File) {
     return { ok: false as const, reason: 'too-large' as const }
   }
 
-  return { ok: true as const, contentType, byteSize: file.size }
+  return { ok: true as const, contentType: contentType.data, byteSize: file.size }
 }
 
 /**

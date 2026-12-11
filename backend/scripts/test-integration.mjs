@@ -113,7 +113,11 @@ export async function runBackendIntegration({
     throw new Error(`Timed out waiting for Docker Compose service "${postgresTestService}"`)
   }
 
+  let dockerCleanupStarted = false
   const cleanupDocker = () => {
+    if (dockerCleanupStarted) return
+    dockerCleanupStarted = true
+
     const cleanupFailures = []
     const steps = [
       [
@@ -143,6 +147,23 @@ export async function runBackendIntegration({
 
     if (cleanupFailures.length > 0) {
       throw new AggregateError(cleanupFailures, 'Could not fully remove the integration database')
+    }
+  }
+
+  if (managesDocker && !keepsDocker) {
+    // Without a listener, Ctrl+C or a kill stops this process before the `finally` below, and the
+    // test database keeps the port that the next run needs. Each `bun run` wrapper sends the signal
+    // to this process again. Keep the listener after the first signal, because a repeated signal
+    // without a listener stops this process before the cleanup ends.
+    for (const [signal, exitCode] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+      process.on(signal, () => {
+        try {
+          cleanupDocker()
+        } catch (cleanupFailure) {
+          writeError(`Docker cleanup failed: ${errorMessage(cleanupFailure)}`)
+        }
+        process.exit(exitCode)
+      })
     }
   }
 

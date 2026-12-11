@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { FieldDescription } from '@/components/ui/field'
 import { Typography } from '@/components/typography'
 import { ApiRequestError } from '@/platform/api'
+import { userInitials } from './initials'
 import {
   useAvatarImage,
   useAvatarQuery,
@@ -16,7 +17,7 @@ import {
 } from './queries'
 import { AvatarUploadError } from './upload'
 
-const acceptedFileTypes = 'image/jpeg,image/png,image/heic,image/heif'
+const acceptedFileTypes = 'image/jpeg,image/png'
 
 export function AvatarPanel({ user }: { user: UserDto }) {
   const fileInput = useRef<HTMLInputElement>(null)
@@ -25,7 +26,7 @@ export function AvatarPanel({ user }: { user: UserDto }) {
   const avatarQuery = useAvatarQuery()
   const upload = useUploadAvatarMutation()
   const remove = useDeleteAvatarMutation()
-  const imageUrl = useAvatarImage(avatarQuery.data?.avatar?.downloadUrl)
+  const imageUrl = useAvatarImage()
 
   const busy = upload.isPending || remove.isPending || avatarQuery.data === undefined
   const hasAvatar = Boolean(avatarQuery.data?.avatar)
@@ -84,7 +85,7 @@ export function AvatarPanel({ user }: { user: UserDto }) {
             {imageUrl && <AvatarImage alt="" data-testid="avatar-image" src={imageUrl} />}
             <AvatarFallback className="text-foreground" data-testid="avatar-fallback">
               <Typography as="span" variant="lead">
-                {initials(user)}
+                {userInitials(user)}
               </Typography>
             </AvatarFallback>
           </Avatar>
@@ -115,7 +116,7 @@ export function AvatarPanel({ user }: { user: UserDto }) {
                 </Button>
               )}
             </div>
-            <FieldDescription>JPEG, PNG, or HEIC, up to 5 MB.</FieldDescription>
+            <FieldDescription>JPEG or PNG, up to 5 MB.</FieldDescription>
           </div>
 
           {/*
@@ -171,20 +172,9 @@ function uploadErrorMessage(error: unknown) {
       return 'The upload took too long. Pick the photo again to start over.'
     }
     if (error.code === 'UPLOAD_REJECTED') {
-      return 'That file is not a supported image. Pick a JPEG, PNG, or HEIC photo.'
+      return 'That file is not a supported image. Pick a JPEG or PNG photo.'
     }
   }
 
   return error instanceof Error ? error.message : 'Something went wrong. Try again.'
-}
-
-function initials(user: UserDto) {
-  const source = user.displayName?.trim() || user.email
-
-  return source
-    .split(/[\s@._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('')
 }

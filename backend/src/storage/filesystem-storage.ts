@@ -136,15 +136,16 @@ export class FilesystemPrivateStorage implements PrivateStorage {
    * existing name, so two concurrent uploads of the same key produce one winner and one
    * `EEXIST`, and a partially written file never appears under the final name.
    */
-  async putObjectOnce(
+  async putObject(
     key: string,
     body: Uint8Array,
     contentType: string,
-  ): Promise<{ stored: true; etag: string } | { stored: false; reason: 'already_exists' }> {
+  ): Promise<{ stored: true; etag: string } | { stored: false }> {
     const safeKey = assertSafeObjectKey(key)
+    const safeContentType = assertContentType(contentType)
     const objectPath = this.objectPath(safeKey)
 
-    if (await pathExists(objectPath)) return { stored: false, reason: 'already_exists' }
+    if (await pathExists(objectPath)) return { stored: false }
 
     await mkdir(dirname(objectPath), { recursive: true })
     const temporaryPath = `${objectPath}.${randomUUID()}.part`
@@ -154,7 +155,7 @@ export class FilesystemPrivateStorage implements PrivateStorage {
       await link(temporaryPath, objectPath)
     } catch (error) {
       await unlinkIfPresent(temporaryPath)
-      if (isExistingFile(error)) return { stored: false, reason: 'already_exists' }
+      if (isExistingFile(error)) return { stored: false }
       throw error
     }
 
@@ -165,7 +166,11 @@ export class FilesystemPrivateStorage implements PrivateStorage {
     await mkdir(dirname(metadataPath), { recursive: true })
     await writeFile(
       metadataPath,
-      JSON.stringify({ contentType, contentLength: body.byteLength, etag } satisfies StoredObjectMetadata),
+      JSON.stringify({
+        contentType: safeContentType,
+        contentLength: body.byteLength,
+        etag,
+      } satisfies StoredObjectMetadata),
     )
 
     return { stored: true, etag }

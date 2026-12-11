@@ -1,8 +1,10 @@
 import type { Context, Env, MiddlewareHandler } from 'hono'
 import { getConnInfo } from 'hono/bun'
 import { bodyLimit } from 'hono/body-limit'
+import ipaddr from 'ipaddr.js'
 import { isIP } from 'node:net'
 
+import type { AppEnv } from '../env'
 import { createMemoryRateLimitStore } from '../rate-limit/memory-store'
 import type { RateLimitStoreFactory } from '../rate-limit/port'
 import { errorResponse } from './errors'
@@ -13,9 +15,7 @@ type AuthSecurityOptions = {
   rateLimitWindowSeconds: number
   /** Builds the counter store for the budget. Defaults to a process-local one; see rate-limit/port.ts. */
   store?: RateLimitStoreFactory
-  trustProxy: boolean
-  trustedProxyClientIpHeader?: string
-  trustedProxyClientIpPosition?: 'first' | 'last'
+  trustedProxy: AppEnv['TRUSTED_PROXY']
 }
 
 type FixedWindowRateLimitOptions<E extends Env> = {
@@ -43,7 +43,7 @@ export function createAuthSecurity(options: AuthSecurityOptions): MiddlewareHand
 function createAuthRateLimit(options: AuthSecurityOptions): MiddlewareHandler {
   const rateLimit = createFixedWindowRateLimit({
     errorMessage: 'Too many authentication requests',
-    key: (c) => clientAddress(c, options),
+    key: (c) => rateLimitKey(clientAddress(c, options.trustedProxy)),
     max: options.rateLimitMax,
     store: options.store,
     windowSeconds: options.rateLimitWindowSeconds,
@@ -93,22 +93,16 @@ export function createFixedWindowRateLimit<E extends Env>(
   }
 }
 
-export function clientAddress(
-  c: Context,
-  options: Pick<
-    AuthSecurityOptions,
-    'trustProxy' | 'trustedProxyClientIpHeader' | 'trustedProxyClientIpPosition'
-  >,
-) {
-  if (options.trustProxy && options.trustedProxyClientIpHeader) {
+export function clientAddress(c: Context, trustedProxy: AppEnv['TRUSTED_PROXY']) {
+  if (trustedProxy) {
     const addresses = c.req
-      .header(options.trustedProxyClientIpHeader)
+      .header(trustedProxy.clientIpHeader)
       ?.split(',')
       .map((address) => address.trim())
       .filter(Boolean)
-    const forwardedAddress = options.trustedProxyClientIpPosition === 'last'
-      ? addresses?.at(-1)
-      : addresses?.[0]
+    const forwardedAddress = trustedProxy.clientIpPosition === 'first'
+      ? addresses?.[0]
+      : addresses?.at(-1)
     if (forwardedAddress && isIP(forwardedAddress)) return forwardedAddress
   }
 
@@ -117,6 +111,20 @@ export function clientAddress(
   } catch {
     return 'unknown'
   }
+}
+
+/**
+ * One IPv6 subscriber holds at least a /64 and can rotate addresses inside it, so the whole /64
+ * shares one budget. Bun's dual-stack socket reports an IPv4 client as an IPv4-mapped address,
+ * such as `::ffff:203.0.113.5`. That client keeps the budget of its IPv4 address, because the /64
+ * of a mapped address holds every IPv4 client.
+ */
+function rateLimitKey(address: string) {
+  if (!ipaddr.isValid(address)) return address
+  const ip = ipaddr.process(address)
+  return ip.kind() === 'ipv4'
+    ? ip.toString()
+    : `${ipaddr.IPv6.networkAddressFromCIDR(`${ip}/64`)}/64`
 }
 
 function rateLimited<E extends Env>(

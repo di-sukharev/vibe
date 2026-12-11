@@ -52,12 +52,19 @@ describe('auth rate limits across backend processes', () => {
     RATE_LIMIT_STORE: 'database',
     TRUST_PROXY: 'true',
     TRUSTED_PROXY_CLIENT_IP_HEADER: 'x-forwarded-for',
+    TRUSTED_PROXY_CLIENT_IP_POSITION: 'last',
   })
   const prisma = createPrisma(databaseUrl)
   const peerPrisma = createPrisma(databaseUrl)
   // Two apps over two connections: the closest a test gets to two serverless container instances
   // that share nothing but the database.
   const apps = [createApp({ env, prisma }), createApp({ env, prisma: peerPrisma })] as const
+  const register = (forwardedFor: string, app = apps[0]) =>
+    app.request('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': forwardedFor },
+      body: JSON.stringify({ email: 'invalid', password: 'short' }),
+    })
 
   beforeEach(async () => {
     await prisma.rateLimitBucket.deleteMany()
@@ -68,22 +75,47 @@ describe('auth rate limits across backend processes', () => {
   })
 
   test('two backend processes enforce one combined budget for one client', async () => {
-    const register = (app: (typeof apps)[number], clientIp: string) =>
-      app.request('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': clientIp },
-        body: JSON.stringify({ email: 'invalid', password: 'short' }),
-      })
+    expect((await register('203.0.113.10')).status).toBe(400)
+    expect((await register('203.0.113.10', apps[1])).status).toBe(400)
 
-    expect((await register(apps[0], '203.0.113.10')).status).toBe(400)
-    expect((await register(apps[1], '203.0.113.10')).status).toBe(400)
-
-    const limited = await register(apps[0], '203.0.113.10')
+    const limited = await register('203.0.113.10')
     expect(limited.status).toBe(429)
     expect(limited.headers.get('retry-after')).toBeTruthy()
-    expect((await register(apps[1], '203.0.113.10')).status).toBe(429)
+    expect((await register('203.0.113.10', apps[1])).status).toBe(429)
     // Another client is still on its own budget, on either process.
-    expect((await register(apps[1], '203.0.113.11')).status).toBe(400)
+    expect((await register('203.0.113.11', apps[1])).status).toBe(400)
+  })
+
+  test('counts a spoofed X-Forwarded-For chain against the address the proxy appended', async () => {
+    expect((await register('198.51.100.1, 203.0.113.20')).status).toBe(400)
+    expect((await register('198.51.100.2, 203.0.113.20')).status).toBe(400)
+    expect((await register('198.51.100.3, 203.0.113.20')).status).toBe(429)
+  })
+
+  test('counts every address of one IPv6 /64 against one budget', async () => {
+    expect((await register('2001:db8:1:2::1')).status).toBe(400)
+    expect((await register('2001:db8:1:2:8f3a:51c2:9b07:e4d1')).status).toBe(400)
+    expect((await register('2001:db8:1:2::2')).status).toBe(429)
+    // The next /64 belongs to another subscriber, with its own budget.
+    expect((await register('2001:db8:1:3::1')).status).toBe(400)
+  })
+
+  test('counts an IPv4-mapped IPv6 address against its IPv4 address', async () => {
+    expect((await register('203.0.113.5')).status).toBe(400)
+    expect((await register('::ffff:203.0.113.5')).status).toBe(400)
+    expect((await register('203.0.113.5')).status).toBe(429)
+  })
+
+  test('refuses to start when a trusted proxy has no client IP position', () => {
+    expect(() =>
+      loadEnv({
+        DATABASE_URL: databaseUrl,
+        JWT_SECRET: '12345678901234567890123456789012',
+        CORS_ORIGINS: 'http://localhost:5173',
+        TRUST_PROXY: 'true',
+        TRUSTED_PROXY_CLIENT_IP_HEADER: 'x-forwarded-for',
+      }),
+    ).toThrow('TRUSTED_PROXY_CLIENT_IP_POSITION is required when TRUST_PROXY=true')
   })
 
   test('auth:sessions:cleanup drops spent windows and keeps the one still counting', async () => {

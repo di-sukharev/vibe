@@ -44,5 +44,8 @@
     "e2e:webapp": "bun run --cwd webapp e2e",
     "e2e:webapp:s3": "bun scripts/storage-local.mjs e2e",
     "e2e:website": "bun run --cwd website e2e"
+  },
+  "overrides": {
+    "effect": "3.22.5"
   }
 }

@@ -1,6 +1,6 @@
 # Testing
 
-[AGENTS.md](../AGENTS.md#tests-and-tdd) defines the test policy. Package scripts define commands.
+[AGENTS.md](../AGENTS.md#tests-and-checks) defines the test policy. Package scripts define commands.
 
 ## Focused runs
 
@@ -84,5 +84,9 @@ The runner starts a test database, backend, and the React Router development ser
 
 ## Dependency audit
 
-`bun run audit` runs `bun audit` on demand after dependency updates or before release. Keep transitive overrides only while needed. Upgrade the three Prisma packages together and verify backend types, tests, and affected client behavior.
+`bun run audit` runs `bun audit` on demand after dependency updates or before release.
+
+The root `overrides` pins `effect` to a patched 3.x version for `GHSA-7589-6fvf-x4pw`. Prisma 7 pins a vulnerable version through `@prisma/config`. Remove the override when a Prisma 7 release depends on a fixed version.
+
+Keep transitive overrides only while needed. Upgrade the three Prisma packages together and verify backend types, tests, and affected client behavior.
 

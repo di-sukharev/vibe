@@ -100,9 +100,7 @@ export function createApp({
       rateLimitMax: env.AUTH_RATE_LIMIT_MAX,
       rateLimitWindowSeconds: env.AUTH_RATE_LIMIT_WINDOW_SECONDS,
       store: rateLimitStore(policy),
-      trustProxy: env.TRUST_PROXY,
-      trustedProxyClientIpHeader: env.TRUSTED_PROXY_CLIENT_IP_HEADER,
-      trustedProxyClientIpPosition: env.TRUSTED_PROXY_CLIENT_IP_POSITION,
+      trustedProxy: env.TRUSTED_PROXY,
     })
   for (const middleware of authSecurity('auth')) {
     app.use('/api/auth/*', middleware)

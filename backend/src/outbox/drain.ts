@@ -96,7 +96,7 @@ export async function drainTaskOutbox(
   }
 
   // Before anything else: rows abandoned by a process that died holding them are due again.
-  metrics.recoveredStale = await recoverStaleLeases(prisma, { leaseStaleMs, now })
+  metrics.recoveredStale = await recoverStaleLeases(prisma, { leaseStaleMs, now, types })
 
   for (let loop = 0; loop < maxLoops; loop += 1) {
     if (types.length === 0 || Date.now() - startedAt >= maxRuntimeMs) break
@@ -132,7 +132,7 @@ export async function drainTaskOutbox(
     metrics.deleted = await deleteExpiredTasks(prisma, { limit: sweepLimit, now, retentionDays })
   }
 
-  const summary = await summarizeBacklog(prisma, { now, types })
+  const summary = await summarizeBacklog(prisma, { leaseStaleMs, now, types })
   metrics.backlog = summary.backlog
   metrics.oldestPendingAgeSeconds = summary.oldestPendingAgeSeconds
   metrics.unhandled = summary.unhandled
@@ -158,8 +158,26 @@ async function runClaimedTask({
   runtime: BackendRuntime
 }) {
   const entry = requireTaskHandler(candidate.type, handlers)
+  const maxAttempts = entry.maxAttempts === null ? Infinity : (entry.maxAttempts ?? defaultMaxAttempts)
+
+  // Every allowed run was claimed and then died with its process before recording a result.
+  if (candidate.attempts >= maxAttempts) {
+    await recordFailure({
+      attempt: candidate.attempts,
+      candidate,
+      error: new Error('Task stopped before it recorded a result'),
+      finalAttempt: true,
+      metrics,
+      now,
+      options,
+      processingToken,
+      runtime,
+    })
+    return
+  }
+
   const attempt = candidate.attempts + 1
-  const finalAttempt = entry.maxAttempts !== null && isFinalAttempt(attempt, entry.maxAttempts ?? defaultMaxAttempts)
+  const finalAttempt = isFinalAttempt(attempt, maxAttempts)
 
   // The work and the bookkeeping fail for different reasons and are handled apart. Folding them
   // into one `try` would record a database blip while writing the result as a failure of the

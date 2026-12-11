@@ -48,17 +48,22 @@ export async function insertTask(
 }
 
 /**
- * Hands back rows whose runner died holding them.
+ * Hands back rows whose runner died holding them, of the types this deployment runs.
  *
- * `attempts` is deliberately untouched: the task never got a fair attempt, and a deploy in the
- * middle of a pass must not spend one of the retries the caller was promised.
+ * The run that held the lease already counted as an attempt when it was claimed. A handler that
+ * takes its process down every time therefore ends `failed` after its attempt budget instead of
+ * being recovered forever. A deploy that kills a run mid-attempt spends one retry the same way.
  */
 export async function recoverStaleLeases(
   prisma: OutboxPrisma,
-  { leaseStaleMs, now }: { leaseStaleMs: number; now: Date },
+  { leaseStaleMs, now, types }: { leaseStaleMs: number; now: Date; types: readonly string[] },
 ) {
   const { count } = await prisma.taskOutbox.updateMany({
-    where: { status: 'processing', updatedAt: { lt: new Date(now.getTime() - leaseStaleMs) } },
+    where: {
+      status: 'processing',
+      type: { in: [...types] },
+      updatedAt: { lt: new Date(now.getTime() - leaseStaleMs) },
+    },
     data: {
       // `lastError` is deliberately left alone: the previous attempt's real error is a better
       // diagnostic than a generic recovery marker, and the recovery itself is already reported
@@ -98,6 +103,9 @@ export function findClaimableTasks(
  * No advisory lock: under READ COMMITTED two concurrent updates of the same row serialise on its
  * row lock, and the loser re-evaluates `status = 'pending'` against the winner's committed value
  * and matches nothing. The returned token is what every later write re-asserts.
+ *
+ * The attempt is counted here, when the run starts, so a run that never records its result still
+ * spends it. `completeTask` writes the same count back.
  */
 export async function claimTask(
   prisma: OutboxPrisma,
@@ -106,7 +114,7 @@ export async function claimTask(
   const processingToken = randomUUID()
   const { count } = await prisma.taskOutbox.updateMany({
     where: { id, status: 'pending', scheduledFor: { lte: now } },
-    data: { processingToken, status: 'processing' },
+    data: { attempts: { increment: 1 }, processingToken, status: 'processing' },
   })
 
   return count === 1 ? processingToken : null
@@ -202,7 +210,7 @@ export function countClaimableTasks(
 /** What is still waiting once a pass is over: the number to alert on when it climbs. */
 export async function summarizeBacklog(
   prisma: OutboxPrisma,
-  { now, types }: { now: Date; types: readonly string[] },
+  { leaseStaleMs, now, types }: { leaseStaleMs: number; now: Date; types: readonly string[] },
 ) {
   const [backlog, oldest, unhandled] = await Promise.all([
     countClaimableTasks(prisma, { now, types }),
@@ -212,9 +220,16 @@ export async function summarizeBacklog(
       select: { scheduledFor: true },
     }),
     // A type this deployment has no handler for: an API already enqueueing work that the runner
-    // shipping alongside it cannot do yet. Never claimed, so it waits for the rollforward.
+    // shipping alongside it cannot do yet, or a stale lease left by a runner of a type that is
+    // gone. Never claimed or recovered here, so it waits for a deployment that runs the type.
     prisma.taskOutbox.count({
-      where: { status: 'pending', scheduledFor: { lte: now }, type: { notIn: [...types] } },
+      where: {
+        type: { notIn: [...types] },
+        OR: [
+          { status: 'pending', scheduledFor: { lte: now } },
+          { status: 'processing', updatedAt: { lt: new Date(now.getTime() - leaseStaleMs) } },
+        ],
+      },
     }),
   ])
 

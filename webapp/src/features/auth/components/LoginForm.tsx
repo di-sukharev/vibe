@@ -50,6 +50,7 @@ export function LoginForm({ returnTo }: { returnTo?: string }) {
     <form
       className="flex flex-col gap-6"
       data-testid="login-form"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault()
         void form.handleSubmit()

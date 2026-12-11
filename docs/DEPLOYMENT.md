@@ -19,6 +19,8 @@ Both applications use React Router Framework Mode on Vite. The website prerender
 
 Publish the directories independently. Neither application needs a production React Router server. Vite development and preview servers are local tools. `bun run static:precompress -- <directory>` can create compressed assets when the chosen static host supports them.
 
+Send `Cache-Control: no-cache` with the HTML files: `index.html`, the prerendered website pages, and `__spa-fallback.html`. Browsers then check for a new release on each visit. Send `Cache-Control: public, max-age=31536000, immutable` with the hashed files in `/assets/`.
+
 ## Backend image and processes
 
 Build from the repository root:
@@ -41,6 +43,8 @@ Run `db:deploy` to completion before replacing the API or background processes. 
 Run the scheduler under a supervisor, or configure an external scheduler to invoke the individual jobs in [Background jobs](BACKGROUND_JOBS.md). Allow graceful shutdown for active jobs.
 
 Only the API needs `JWT_SECRET`. The API and all background processes initialize storage and email adapters. Supply production S3 configuration and credentials to each process, including jobs that only use the database. Enabled email delivery requires provider configuration and credentials in each process. Keep these settings the same for the API and email-draining runners. `db:deploy` needs neither storage nor email configuration.
+
+Use `sslmode=require&sslaccept=strict` in every TLS `DATABASE_URL`. Backend processes connect through node-postgres, which verifies the server certificate and host name for `sslmode=require` and ignores `sslaccept`. `prisma migrate deploy` in `db:deploy` uses Prisma's own driver, which verifies the certificate only with `sslaccept=strict`. Prisma treats `sslmode=verify-ca` and `sslmode=verify-full` as `prefer` and then connects without TLS to a server that does not offer it, so do not use these modes. If the provider uses its own CA, set both `sslrootcert` and `sslcert` to the absolute path of the provider's CA certificate. node-postgres reads the CA from `sslrootcert`, and Prisma reads it from `sslcert`. Do not add `uselibpqcompat=true` in production: with it, `require` encrypts the connection but does not verify the server. node-postgres prints a SECURITY WARNING about `sslmode=require` at startup. This warning is expected; do not follow its advice. pg 9 changes `require` so that it does not verify the server, so review this setting before an upgrade brings pg 9.
 
 ### Database roles and first administrator
 

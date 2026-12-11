@@ -52,6 +52,8 @@ export type CreateDownloadUrlInput = {
   expiresInSeconds?: number
 }
 
+export type PutObjectResult = { stored: boolean }
+
 export type ReadRangeInput = {
   /** Inclusive first byte. */
   start: number
@@ -69,8 +71,11 @@ export interface PrivateStorage {
   /** Resolves to `null` for a missing object rather than throwing, on every driver. */
   headObject(key: string): Promise<StorageObjectHead | null>
 
-  /** Resolves to `null` for a missing object. Used to read magic bytes without a full download. */
+  /** Resolves to `null` for a missing object. The range can cover the whole object. */
   readRange(key: string, range: ReadRangeInput): Promise<Uint8Array | null>
+
+  /** Write-once, like a presigned PUT: `stored: false` means the key already holds an object. */
+  putObject(key: string, body: Uint8Array, contentType: string): Promise<PutObjectResult>
 
   /** Idempotent: deleting a key that is not there succeeds. */
   deleteObject(key: string, options?: { signal?: AbortSignal }): Promise<void>

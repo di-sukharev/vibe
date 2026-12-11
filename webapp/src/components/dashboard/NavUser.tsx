@@ -8,7 +8,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import type { UserDto } from '@web-app-demo/contracts'
 import { useState } from 'react'
 
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu,
@@ -26,6 +26,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { Typography } from '@/components/typography'
+import { useAvatarImage, userInitials } from '@/features/avatar'
 import type { WorkspaceRoutePath } from '@/features/navigation'
 import { DashboardLink } from './DashboardLink'
 
@@ -42,6 +43,7 @@ export function NavUser({
 }) {
   const { isMobile } = useSidebar()
   const { logout, status } = useAccountLogout(onLogout)
+  const avatarUrl = useAvatarImage()
 
   return (
     <>
@@ -64,7 +66,7 @@ export function NavUser({
                 />
               }
             >
-              <AccountAvatar user={user} />
+              <AccountAvatar imageUrl={avatarUrl} user={user} />
               <div className="grid min-w-0 flex-1 gap-0.5 text-left">
                 <Typography variant="control" truncate>
                   {user.displayName ?? user.email}
@@ -98,7 +100,7 @@ export function NavUser({
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="p-0">
                   <div className="flex items-center gap-2 px-1 py-1.5">
-                    <AccountAvatar user={user} />
+                    <AccountAvatar imageUrl={avatarUrl} user={user} />
                     <div className="grid min-w-0 flex-1 gap-0.5">
                       <Typography variant="bodySmMedium" truncate>
                         {user.displayName ?? user.email}
@@ -159,19 +161,11 @@ function useAccountLogout(onLogout: () => Promise<void>) {
   return { logout, status }
 }
 
-function AccountAvatar({ user }: { user: UserDto }) {
+function AccountAvatar({ imageUrl, user }: { imageUrl: string | null; user: UserDto }) {
   return (
-    <Avatar className="size-8 rounded-lg">
+    <Avatar className="size-8 rounded-lg after:rounded-lg">
+      {imageUrl && <AvatarImage alt="" className="rounded-lg" src={imageUrl} />}
       <AvatarFallback className="rounded-lg">{userInitials(user)}</AvatarFallback>
     </Avatar>
   )
-}
-
-function userInitials(user: UserDto) {
-  return (user.displayName ?? user.email)
-    .split(/\s+|@/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join('')
 }
