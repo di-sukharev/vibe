@@ -28,7 +28,7 @@ Define API changes in `packages/contracts`. The backend validates shared schemas
 
 Keep backend features in `backend/src/modules/<feature>`. HTTP handlers call application services. Add a domain layer only for business rules. Other modules import a feature only through its `index.ts`.
 
-Keep webapp features in `webapp/src/features/<feature>`. Features own API calls, queries, forms, and components. Routes build pages using the public exports of features. Shared platform code and UI primitives must not import features. `bun run architecture:check` enforces these boundaries.
+Keep webapp features in `webapp/src/features/<feature>`. Features own API calls, queries, forms, and components. Routes build pages using the public exports of features. Shared platform code and UI primitives must not import features.
 
 Put public pages in `website`. Use `webapp` for pages that require sign-in and for order and payment pages.
 
@@ -67,15 +67,21 @@ Use the PostgreSQL outbox to store tasks that must survive restarts. When a data
 
 Declare recurring jobs in `backend/src/jobs.ts` and schedules in `backend/src/job-schedules.json`. Use the existing scheduler and workers. See [Background jobs](docs/BACKGROUND_JOBS.md) for handlers and operations.
 
-## Tests and TDD
+## Tests and checks
 
-Use TDD for behavior changes and bug fixes. Run the test and confirm the expected failure. Copy and styling changes never need TDD.
+Use TDD for behavior changes and bug fixes. Confirm the expected failure, implement, then refactor. Copy and styling changes need no TDD.
 
-Write only integration tests. Write expected values as literal results. Do not repeat the production calculation in a test. Test backend behavior through HTTP APIs. Test jobs by calling the functions used in production. Run both with real internal services and an isolated PostgreSQL test database. Replace external providers with test implementations.
+**Write only tests that catch real user or business bugs:**
+- **Yes:** HTTP API and background-job integration tests with a real PostgreSQL test database (e.g. sign-in issues a session, a user cannot access admin routes, outbox jobs run once).
+- **Yes:** Critical Playwright E2E journeys against the real backend only when API tests cannot prove the flow (e.g. login, role redirects, avatar upload).
+- **No:** Unit tests, React component/jsdom tests, CSS/markup/wording assertions, or snapshots (e.g. rendering a form or checking `className` or button text).
+- **No:** Tests for shell, build, theme, or docs scripts (e.g. testing `theme.mjs`, `precompress-static.mjs`, or Markdown links).
 
-Never add unit tests, component tests, or cosmetic tests. Do not test UI wording, CSS, markup, visual appearance, or snapshots.
+**Never invent custom checker scripts or gates:**
+- **Use standard tools only:** `tsc` (`typecheck`), `eslint` (`lint`), real tests, and real builds.
+- **Never create:** custom AST/regex style, typography, or architecture linters (`architecture:check`, custom ESLint typography/import plugins), Markdown/doc link checkers (`template:check`, `docs:check`), Docker/browser fake smoke scripts (`docker-smoke`, `browser-smoke`), screenshot generators (`screens:*`), Storybook catalogs, or coverage gates.
 
-Browser E2E tests must run the webapp against the backend and test database. Use Playwright for critical browser behavior that backend integration tests cannot cover. See [Testing](docs/TESTING.md) for runners, assertions, and checks for session and query changes.
+See [Testing](docs/TESTING.md).
 
 ## UI
 
@@ -85,7 +91,7 @@ Use the application's icon library. Keep one icon style per application. Never r
 
 Contain failures in optional renderers. Keep page content and navigation usable when initialization or rendering fails.
 
-Show real data. Follow [UI](docs/UI.md) for UI states, accessibility, component generation, theme changes, and scripted screenshots. The user performs the final visual check. Interactive browser use requires an explicit request.
+Show real data. Follow [UI](docs/UI.md) for UI states, accessibility, component generation, and theme changes. The user performs the final visual check. Interactive browser use requires an explicit request.
 
 ## Verification and documentation
 

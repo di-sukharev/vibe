@@ -3,10 +3,10 @@ import type { UserRole } from '@web-app-demo/contracts'
 import type { DbClient } from '../src/db'
 
 /**
- * Fixed fixture data for the screenshot tour (`bun run screens:webapp`) and local demo seeding
- * (`DEV_SEED_DEMO=1 bun run dev:seed`). Two seeded accounts alone leave the admin dashboard and
- * user directory looking empty, so this adds a realistic, deterministic population: no randomness,
- * so the same names, roles, and relative ordering appear on every run.
+ * Fixed fixture data for local demo seeding (`DEV_SEED_DEMO=1 bun run dev:seed`). Two seeded
+ * accounts alone leave the admin dashboard and user directory looking empty, so this adds a
+ * realistic, deterministic population: no randomness, so the same names, roles, and relative
+ * ordering appear on every run.
  *
  * Emails live under a dedicated fake domain so they can never collide with `uniqueEmail()` in
  * `webapp/e2e/helpers/test.ts`, which mints unique addresses under `@example.com`.

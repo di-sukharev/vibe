@@ -27,27 +27,10 @@ Both applications use the `base-vega` registry and Base UI. Use the `render` pro
 
 Review registry updates before overwriting primitives. Preserve the calendar day-button focus ref; DayPicker needs it for keyboard navigation. The Hugeicons spinner must use the icon component's prop type because native SVG props also accept string stroke widths.
 
-Webapp examples are `PageLayout`, `WorkspaceShell`, and the users and admin features. Use `Typography` for product text. Storybook shows primitives and shared compositions.
+Webapp examples are `PageLayout`, `WorkspaceShell`, and the users and admin features. Use `Typography` for product text.
 
 ## States and accessibility
 
 Show loading, empty, error, and success states. Preserve input after errors and offer a retry. Pending writes need progress and duplicate-submit protection.
 
-Keep layouts usable at 375 px and 1280 px. Actions need keyboard access and visible focus. Inputs need labels and associated errors. Respect reduced motion. Do not invent sample metrics when data is unavailable.
-
-## Visual check
-
-For new screens, layout changes, or branding changes, capture the affected routes:
-
-```bash
-bun run screens:webapp -- -g '/admin/users'
-bun run screens:website
-```
-
-`screens:webapp` starts the test stack and captures webapp pages in light and dark themes. Images are in `webapp/e2e/.artifacts/screens`. `screens:website` builds the website and captures its pages through production preview. Images are in `website/e2e/.artifacts/screens`. Tall pages also produce numbered tiles.
-
-Inspect the captures and fix visible problems. The user performs the final visual check. Interactive browser control requires an explicit request.
-
-Workspace routes come from `workspaceRoutesByRole`. Add guest routes to `webapp/e2e/screens/screens.spec.ts`. Add website routes to `website/e2e/screens/screens.spec.ts` when you add them to `website/src/routes.ts`. Create fixture records in the screenshot spec when a filled state matters.
-
-Webapp screenshots share the checkout's E2E Docker project. Run them separately from E2E, or use a distinct `COMPOSE_PROJECT_NAME`.
+Keep layouts usable at 375 px and 1280 px. Actions need keyboard access and visible focus. Inputs need labels and associated errors. Respect reduced motion. Do not invent sample metrics when data is unavailable. The user performs the final visual check.

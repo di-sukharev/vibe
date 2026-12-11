@@ -21,16 +21,7 @@ Mobile uses isolated Bun dependencies. Before switching between this branch and 
 
 Keep shared application, backend, contract, and infrastructure changes on `master`. Keep mobile-specific changes on `mobile`.
 
-Merge `master` into `mobile` before publishing the mobile template. Run these checks on a clean mobile commit:
-
-```bash
-bun run mobile:template:check
-bun run mobile:template:check -- --published
-```
-
-Both modes require `origin/master` to be an ancestor of HEAD. The second also requires HEAD to equal `origin/mobile`. The command runs the full local checks and the Maestro audit.
-
-This publication command applies only to the template. A new product uses its own release process.
+Merge `master` into `mobile` before publishing the mobile template and run `bun run check`.
 
 ## Payments
 

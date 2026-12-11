@@ -2,7 +2,7 @@
 
 This package defines API requests, responses, and errors with Zod. Applications import its schemas and inferred types directly from `src/index.ts`. There is no generated build output.
 
-Keep validation, normalization, and shared types here. Business rules belong to the backend. Import only Zod and other contract files. `bun run architecture:check` enforces the boundary.
+Keep validation, normalization, and shared types here. Business rules belong to the backend. Import only Zod and other contract files.
 
 Put each schema in its feature file and export it from `src/index.ts`. Update the backend and affected clients when the contract changes.
 
