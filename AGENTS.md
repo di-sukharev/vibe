@@ -39,9 +39,8 @@ Record significant architecture and infrastructure decisions in `backend/adr/` a
 ## Code style
 
 - Validate unknown input once, at the boundary that receives it. Pass typed values inward. Do not check again what a schema or type already guarantees.
-- Keep code in one function. Extract a helper only if the code is reused or the helper names a real concept.
-- Write the main function as the success path. Put validation and supporting details in helpers below it.
-- Inline a value that is used only once.
+- Keep related logic together. Extract a helper when code is reused, when a helper names a clear concept, or to keep validation and supporting details below the main success path.
+- Inline trivial one-use values. Keep a named variable when it makes a complex expression clearer.
 - Use `const`. Use a ternary or an early return instead of reassignment or `else`.
 - Use `map`, `filter`, and `flatMap` for transformations. Use `for…of` for sequential `await` or an early exit.
 - Rely on type inference. Add explicit types to exports or where inference is unclear. Never use `any`.
@@ -74,7 +73,7 @@ Use TDD for behavior changes and bug fixes. Confirm the expected failure, implem
 **Write only tests that catch real user or business bugs:**
 - **Yes:** HTTP API and background-job integration tests with a real PostgreSQL test database (e.g. sign-in issues a session, a user cannot access admin routes, outbox jobs run once).
 - **Yes:** Critical Playwright E2E journeys against the real backend only when API tests cannot prove the flow (e.g. login, role redirects, avatar upload).
-- **No:** Unit tests, React component/jsdom tests, CSS/markup/wording assertions, or snapshots (e.g. rendering a form or checking `className` or button text).
+- **No:** Unit tests, React component/jsdom tests, CSS/markup/wording assertions, or snapshots (e.g. rendering a form or checking `className` or button text). Add a pure unit test only as a last resort for complex standalone domain logic (such as pricing, tax, or parser rules) that cannot be verified practically through HTTP or database integration tests.
 - **No:** Tests for shell, build, theme, or docs scripts (e.g. testing `theme.mjs`, `precompress-static.mjs`, or Markdown links).
 
 **Never invent custom checker scripts or gates:**
@@ -85,7 +84,7 @@ See [Testing](docs/TESTING.md).
 
 ## UI
 
-Use the existing design system and generated shadcn primitives. Keep styles inside application components, such as login forms and user cards. Use theme tokens. Control component placement through wrappers in the parent. Do not pass `className` or `style` to these components. This restriction does not apply to generated shadcn primitives.
+Use the existing design system and generated shadcn primitives. Keep styles inside product components, such as login forms and user cards. Use theme tokens. Arrange product components in the parent with layout wrappers such as `Stack` (`row`/`column`), `PageContainer`, or a plain `div`. Do not pass `className` or `style` to product components. This restriction does not apply to generated shadcn primitives.
 
 Use the application's icon library. Keep one icon style per application. Never recreate standard UI icons with custom SVG, CSS, or emoji.
 
@@ -115,7 +114,7 @@ Publish the website and webapp independently as static files. Run the backend im
 
 ## Maintenance
 
-Add required npm packages without asking — prefer the most popular, actively maintained open-source solutions that meet requirements.
+Add required npm packages without asking when no existing dependency covers the need. Choose the most popular, actively maintained open-source solution. Before installing, check its repository for recent commits or releases and avoid abandoned packages.
 
 Clean declarative code. Remove code your changes make unused.
 

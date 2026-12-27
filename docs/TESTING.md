@@ -45,7 +45,7 @@ Check API responses and resulting database changes. For external providers, chec
 
 An API test and a browser test can cover the same user journey. The API test checks server behavior. The browser test checks the interaction that needs a browser.
 
-Do not add unit tests, component tests, or tests of UI wording, CSS, markup, visual appearance, or snapshots.
+Do not add unit tests, component tests, or tests of UI wording, CSS, markup, visual appearance, or snapshots. Add a focused pure unit test only as a last resort for complex standalone domain rules (such as pricing or parsing) that are impractical to cover through HTTP or database integration tests.
 
 ## Session and query changes
 

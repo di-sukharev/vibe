@@ -17,7 +17,7 @@ Add the chosen font package to the application before you run the generator. The
 
 ## Components and layout
 
-Product components own their visual styles. Their props describe data, state, and actions. Parents control placement through layout wrappers. Do not forward `className`, `style`, or unrestricted DOM props into product components.
+Product components (such as `ProfilePanel`, `AvatarPanel`, and `AccountSummary`) own their visual styles. Their props describe data, state, and actions. Parents control placement through layout wrappers such as `Stack` (`direction="row"` or `"column"`), `PageContainer`, or a plain `div`. Do not forward `className`, `style`, or unrestricted DOM props into product components.
 
 Use theme tokens for colors, fonts, and radius. Use the Tailwind spacing scale.
 
@@ -27,7 +27,7 @@ Both applications use the `base-vega` registry and Base UI. Use the `render` pro
 
 Review registry updates before overwriting primitives. Preserve the calendar day-button focus ref; DayPicker needs it for keyboard navigation. The Hugeicons spinner must use the icon component's prop type because native SVG props also accept string stroke widths.
 
-Webapp examples are `PageLayout`, `WorkspaceShell`, and the users and admin features. Use `Typography` for product text.
+Webapp examples are `Stack`, `PageLayout`, `WorkspaceShell`, and the users and admin features. Use `Typography` for product text.
 
 ## States and accessibility
 
