@@ -48,7 +48,7 @@ Session changes must cancel user queries and pending requests. Use the existing 
 
 Routes compose public feature APIs. `src/composition` wires each provider to its own API. Platform code owns HTTP and file mechanics without product endpoints.
 
-Use native UI primitives and `Typography`. Theme tokens belong to `src/components/ui`. Product components own visual styles; routes place them through layout wrappers. Do not forward `style` or `className` into product components.
+Use native UI primitives and `Typography`. Theme tokens belong to `src/components/ui`. Product components own visual styles; routes place them through layout wrappers such as `Stack` (`row`/`column`), `InlineGroup`, or `Screen`. Do not forward `style` or `className` into product components.
 
 Use CSS safe-area insets on web. Expo Router does not measure web insets during streamed hydration. Keep native safe-area handling in the native component implementation.
 

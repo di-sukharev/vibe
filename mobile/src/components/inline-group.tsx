@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
 
-import { useUiTheme } from '@/components/ui/theme';
+import { Stack } from '@/components/stack';
 
 type InlineGroupProps = {
   children: ReactNode;
@@ -9,17 +8,9 @@ type InlineGroupProps = {
 };
 
 export function InlineGroup({ children, wrap = true }: InlineGroupProps) {
-  const theme = useUiTheme();
-
-  return <View style={[styles.root, { gap: theme.spacing.md }, wrap && styles.wrap]}>{children}</View>;
+  return (
+    <Stack align="center" direction="row" gap="md" wrap={wrap}>
+      {children}
+    </Stack>
+  );
 }
-
-const styles = StyleSheet.create({
-  root: {
-    alignItems: 'center',
-    flexDirection: 'row',
-  },
-  wrap: {
-    flexWrap: 'wrap',
-  },
-});
