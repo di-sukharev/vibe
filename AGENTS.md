@@ -28,7 +28,7 @@ Define API changes in `packages/contracts`. The backend validates shared schemas
 
 Keep backend features in `backend/src/modules/<feature>`. HTTP handlers call application services. Add a domain layer only for business rules. Other modules import a feature only through its `index.ts`.
 
-Keep webapp features in `webapp/src/features/<feature>`. Features own API calls, queries, forms, and components. Routes build pages using the public exports of features. Shared platform code and UI primitives must not import features. Mobile follows the same feature boundaries; `src/composition` connects providers to their APIs. `bun run architecture:check` enforces these boundaries.
+Keep webapp features in `webapp/src/features/<feature>`. Features own API calls, queries, forms, and components. Routes build pages using the public exports of features. Shared platform code and UI primitives must not import features. Mobile follows the same feature boundaries; `src/composition` connects providers to their APIs.
 
 Put public pages in `website`. Use `webapp` for pages that require sign-in and for order and payment pages.
 
@@ -39,9 +39,8 @@ Record significant architecture and infrastructure decisions in `backend/adr/` a
 ## Code style
 
 - Validate unknown input once, at the boundary that receives it. Pass typed values inward. Do not check again what a schema or type already guarantees.
-- Keep code in one function. Extract a helper only if the code is reused or the helper names a real concept.
-- Write the main function as the success path. Put validation and supporting details in helpers below it.
-- Inline a value that is used only once.
+- Keep related logic together. Extract a helper when code is reused, when a helper names a clear concept, or to keep validation and supporting details below the main success path.
+- Inline trivial one-use values. Keep a named variable when it makes a complex expression clearer.
 - Use `const`. Use a ternary or an early return instead of reassignment or `else`.
 - Use `map`, `filter`, and `flatMap` for transformations. Use `for…of` for sequential `await` or an early exit.
 - Rely on type inference. Add explicit types to exports or where inference is unclear. Never use `any`.
@@ -67,25 +66,31 @@ Use the PostgreSQL outbox to store tasks that must survive restarts. When a data
 
 Declare recurring jobs in `backend/src/jobs.ts` and schedules in `backend/src/job-schedules.json`. Use the existing scheduler and workers. See [Background jobs](docs/BACKGROUND_JOBS.md) for handlers and operations.
 
-## Tests and TDD
+## Tests and checks
 
-Use TDD for behavior changes and bug fixes. Run the test and confirm the expected failure. Copy and styling changes never need TDD.
+Use TDD for behavior changes and bug fixes. Confirm the expected failure, implement, then refactor. Copy and styling changes need no TDD.
 
-Write only integration tests. Write expected values as literal results. Do not repeat the production calculation in a test. Test backend behavior through HTTP APIs. Test jobs by calling the functions used in production. Run both with real internal services and an isolated PostgreSQL test database. Replace external providers with test implementations.
+**Write only tests that catch real user or business bugs:**
+- **Yes:** HTTP API and background-job integration tests with a real PostgreSQL test database (e.g. sign-in issues a session, a user cannot access admin routes, outbox jobs run once).
+- **Yes:** Critical Playwright E2E journeys against the real backend only when API tests cannot prove the flow (e.g. login, role redirects, avatar upload).
+- **No:** Unit tests, React component/jsdom tests, CSS/markup/wording assertions, or snapshots (e.g. rendering a form or checking `className` or button text). Add a pure unit test only as a last resort for complex standalone domain logic (such as pricing, tax, or parser rules) that cannot be verified practically through HTTP or database integration tests.
+- **No:** Tests for shell, build, theme, or docs scripts (e.g. testing `theme.mjs`, `precompress-static.mjs`, or Markdown links).
 
-Never add unit tests, component tests, or cosmetic tests. Do not test UI wording, CSS, markup, visual appearance, or snapshots.
+**Never invent custom checker scripts or gates:**
+- **Use standard tools only:** `tsc` (`typecheck`), `eslint` (`lint`), real tests, and real builds.
+- **Never create:** custom AST/regex style, typography, or architecture linters (`architecture:check`, custom ESLint typography/import plugins), Markdown/doc link checkers (`template:check`, `docs:check`), Docker/browser fake smoke scripts (`docker-smoke`, `browser-smoke`), screenshot generators (`screens:*`), Storybook catalogs, or coverage gates.
 
-Browser E2E tests must run the webapp against the backend and test database. Use Playwright for critical browser behavior that backend integration tests cannot cover. See [Testing](docs/TESTING.md) for runners, assertions, and checks for session and query changes.
+See [Testing](docs/TESTING.md).
 
 ## UI
 
-Use the existing design system and generated shadcn primitives. Keep styles inside application components, such as login forms and user cards. Use theme tokens. Control component placement through wrappers in the parent. Do not pass `className` or `style` to these components. This restriction does not apply to generated shadcn primitives.
+Use the existing design system and generated shadcn primitives. Keep styles inside product components, such as login forms and user cards. Use theme tokens. Arrange product components in the parent with layout wrappers such as `Stack` (`row`/`column`), `PageContainer`, or a plain `div`. Do not pass `className` or `style` to product components. This restriction does not apply to generated shadcn primitives.
 
 Use the application's icon library. Keep one icon style per application. Never recreate standard UI icons with custom SVG, CSS, or emoji.
 
 Contain failures in optional renderers. Keep page content and navigation usable when initialization or rendering fails.
 
-Show real data. Follow [UI](docs/UI.md) for UI states, accessibility, component generation, theme changes, and scripted screenshots. The user performs the final visual check. Interactive browser use requires an explicit request.
+Show real data. Follow [UI](docs/UI.md) for UI states, accessibility, component generation, and theme changes. The user performs the final visual check. Interactive browser use requires an explicit request.
 
 ## Verification and documentation
 
@@ -109,7 +114,7 @@ Publish the website and webapp independently as static files. Run the backend im
 
 ## Maintenance
 
-Add required npm packages without asking — prefer the most popular, actively maintained open-source solutions that meet requirements.
+Add required npm packages without asking when no existing dependency covers the need. Choose the most popular, actively maintained open-source solution. Before installing, check its repository for recent commits or releases and avoid abandoned packages.
 
 Clean declarative code. Remove code your changes make unused.
 

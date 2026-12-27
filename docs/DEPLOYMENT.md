@@ -79,4 +79,4 @@ Configure HTTPS, domains, trusted ingress headers, API CORS origins, and secure 
 
 Provide PostgreSQL 18 or later, private S3-compatible storage, and any selected email service. Database ID defaults require the native `uuidv7()` function. Configure bucket CORS, version retention, database and object backups, and restore tests. [Storage](STORAGE.md) and [Email](EMAIL.md) describe their application contracts. Hosting choice does not select an email provider.
 
-Monitor API readiness, scheduler failures, outbox backlog, storage failures, and backup recovery. The operator owns resource sizing, updates, release coordination, and rollback procedures. Run `bun run check` and `bun run smoke:backend:docker` before a release. Verify the deployed API and static routing on the chosen host.
+Monitor API readiness, scheduler failures, outbox backlog, storage failures, and backup recovery. The operator owns resource sizing, updates, release coordination, and rollback procedures. Run `bun run check` before a release. Verify the deployed API and static routing on the chosen host.

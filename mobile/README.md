@@ -72,6 +72,4 @@ Use [Subscriptions](../docs/IAP.md) and [Social sign-in](../docs/SOCIAL_AUTH.md)
 
 ## Template maintenance
 
-Keep shared changes on master and mobile-specific changes on mobile. Merge master before publishing mobile. On a clean mobile commit, run `bun run mobile:template:check`. After pushing, add `-- --published` to verify the published commit.
-
-The gate requires master ancestry and runs Expo Doctor, all repository checks, and bundle export for every platform. It does not run Maestro on a device. A new product uses its own release process.
+Keep shared changes on `master` and mobile-specific changes on `mobile`. Merge `master` into `mobile` before publishing the mobile template and run `bun run check`.

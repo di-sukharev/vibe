@@ -38,13 +38,10 @@
   "include": [
     "src",
     "*.config.ts",
-    ".storybook",
     ".react-router/types/**/*"
   ],
   "exclude": [
     "build",
-    "storybook-static",
-    "playwright.config.ts",
-    "playwright.screens.config.ts"
+    "playwright.config.ts"
   ]
 }

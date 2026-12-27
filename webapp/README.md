@@ -32,9 +32,7 @@ Use the pinned shadcn CLI to generate primitives:
 bun run --cwd webapp ui:add -- <component>
 ```
 
-Keep product compositions outside `src/components/ui`. Render product text through `Typography`. Follow [UI](../docs/UI.md) for styling and screenshots.
-
-`bun run storybook:webapp` shows primitives and shared compositions. It excludes application routes and authenticated features. A separate Vite configuration keeps Storybook independent of the application router.
+Keep product compositions outside `src/components/ui`. Render product text through `Typography`. Follow [UI](../docs/UI.md) for styling.
 
 ## Hosting
 
